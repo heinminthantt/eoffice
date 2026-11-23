@@ -50,16 +50,30 @@ class PdfProcessingService
         }
 
         if ($content === null) {
-            // Graceful degradation: artifact remains the untouched original.
-            // Annotations are still persisted in the database layer.
-            $content = $originalBytes;
+            // Flattening failed even after the qpdf fallback. Do NOT store
+            // the untouched original as the "reviewed" artifact: callers
+            // record an explicit FAILED status and no artifact is served.
+            // Annotations remain persisted in the database layer, so a
+            // later retry can regenerate the artifact from them.
+            Log::error('PDF flattening failed; no reviewed artifact stored', [
+                'review_id' => $review->id,
+            ]);
+
+            return [
+                'path' => null,
+                'hash' => null,
+                'status' => 'FAILED',
+                'error' => 'PDF flattening failed (including after qpdf downgrade).',
+            ];
         }
 
-        return FileStorageService::storeReviewedPdf(
+        $stored = FileStorageService::storeReviewedPdf(
             $content,
             $review->document_id,
             $review->document_version_id
         );
+
+        return $stored + ['status' => 'GENERATED', 'error' => null];
     }
 
     private static function flatten(string $originalBytes, $annotations): string

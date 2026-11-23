@@ -99,12 +99,30 @@ class DocumentRepository {
     return EncryptionService.describeBytes(bytes);
   }
 
+  /// One validation path for every upload entry point (upload, update,
+  /// createVersion): the size is statted BEFORE any bytes are read, and
+  /// only the 5-byte header is read from disk — MultipartFile.fromFile
+  /// streams the body itself, so a 50 MB file is never loaded into memory
+  /// (twice) just to be checked. Limit matches the backend's 51200 KB.
+  static Future<void> validatePdfFile(File file) async {
+    final length = await file.length();
+    if (length > 50 * 1024 * 1024) throw Exception('PDF exceeds 50 MB');
+    if (length < 5) throw Exception('Invalid PDF');
+    final raf = await file.open();
+    try {
+      final head = await raf.read(5);
+      if (!EncryptionService.isValidPdfHeader(head)) {
+        throw Exception('Invalid PDF');
+      }
+    } finally {
+      await raf.close();
+    }
+  }
+
   /// Department is forced server-side to the uploader's own (their admin
   /// reviews it) — never sent, so a stale client can't misroute documents.
   Future<DocumentModel> upload({required String title, required String categoryId, required File pdfFile}) async {
-    final bytes = await pdfFile.readAsBytes();
-    if (!EncryptionService.isValidPdfHeader(bytes)) throw Exception('Invalid PDF');
-    if (bytes.length > 50 * 1024 * 1024) throw Exception('PDF exceeds 50 MB');
+    await validatePdfFile(pdfFile);
     final form = FormData.fromMap({
       'title': title,
       'category_id': categoryId,
@@ -125,6 +143,7 @@ class DocumentRepository {
     if (title != null) map['title'] = title;
     if (categoryId != null) map['category_id'] = categoryId;
     if (pdfFile != null) {
+      await validatePdfFile(pdfFile);
       map['pdf_file'] = await MultipartFile.fromFile(pdfFile.path, filename: basename(pdfFile.path));
     }
     final form = FormData.fromMap(map);
@@ -143,9 +162,11 @@ class DocumentRepository {
     if (code >= 400) throw Exception(_actionErrorMessage(res,
         'Submit failed (HTTP $code). Please try again.'));
     // POST redirects aren't followed: a 3xx here is usually back()->withErrors
-    // (not ready / no admin). Confirm the status actually flipped.
+    // (not ready / no admin). Confirm the document actually reached the
+    // expected post-submit status — merely "not DRAFT anymore" would pass
+    // for UNDER_REVIEW/REVIEWED leftovers of a different flow.
     final doc = await detail(publicId);
-    if (doc.status == 'DRAFT') {
+    if (doc.status != 'SUBMITTED') {
       throw Exception(_actionErrorMessage(res,
           'Submit was rejected: the security scan may still be running '
           '(wait about a minute and retry) or no admin is assigned to your '
@@ -172,6 +193,7 @@ class DocumentRepository {
   }
 
   Future<void> createVersion(String publicId, File pdfFile) async {
+    await validatePdfFile(pdfFile);
     final form = FormData.fromMap({'pdf_file': await MultipartFile.fromFile(pdfFile.path, filename: basename(pdfFile.path))});
     await client.post('/documents/$publicId/version', data: form);
   }
@@ -182,8 +204,28 @@ class DocumentRepository {
 
   Future<List<Map<String, dynamic>>> annotations(String publicId) async {
     final res = await client.get('/api/documents/$publicId/annotations');
-    final list = res.data as List? ?? [];
-    return list.cast<Map<String, dynamic>>();
+    if (res.statusCode != null && res.statusCode! >= 400) {
+      throw Exception('Annotations failed to load (HTTP ${res.statusCode})');
+    }
+    return _mapList(res.data);
+  }
+
+  /// Unwrap a list payload without hard casts: the endpoint returns a bare
+  /// JSON list, but redirect/error responses can arrive as an Inertia
+  /// props envelope or a wrapped map. Anything else is a load failure the
+  /// caller must surface, not a silently empty list.
+  static List<Map<String, dynamic>> _mapList(dynamic data) {
+    dynamic raw = data;
+    if (raw is Map && raw['props'] is Map) raw = raw['props'];
+    if (raw is Map && raw['annotations'] is List) raw = raw['annotations'];
+    if (raw is Map && raw['data'] is List) raw = raw['data'];
+    if (raw is List) {
+      return raw
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    throw const FormatException('Unexpected annotations response shape');
   }
 
   /// Filter metadata for both roles. `GET /documents` (index) returns

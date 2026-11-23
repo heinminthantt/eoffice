@@ -17,12 +17,25 @@ class ScanUploadedDocument implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    public int $tries = 3;
+
+    public int $timeout = 60;
+
+    /** Statuses from which a (re)scan may start. Terminal states are final. */
+    private const SCANNABLE = ['QUARANTINED', 'SCANNING'];
+
     public function __construct(public int $versionId) {}
 
     public function handle(): void
     {
         $version = DocumentVersion::find($this->versionId);
         if (!$version) {
+            return;
+        }
+
+        // Idempotency: a duplicate dispatch or a retry after success must
+        // not re-scan (or worse, re-move) an already-decided version.
+        if (!in_array($version->security_status, self::SCANNABLE, true)) {
             return;
         }
 
@@ -56,5 +69,33 @@ class ScanUploadedDocument implements ShouldQueue
                 'threats' => $result['threats'],
             ]);
         }
+    }
+
+    public function failed(\Throwable $exception): void
+    {
+        $version = DocumentVersion::find($this->versionId);
+        if (!$version) {
+            return;
+        }
+
+        // Never strand a version in SCANNING: return it to QUARANTINED,
+        // from which `php artisan documents:rescan <id>` (or --stuck) can
+        // requeue it. Terminal states are left untouched.
+        if ($version->security_status === 'SCANNING') {
+            $version->update(['security_status' => 'QUARANTINED']);
+        }
+
+        Log::error('Document scan job failed; version returned to quarantine for rescan', [
+            'version_id' => $version->id,
+            'error' => $exception->getMessage(),
+        ]);
+
+        AuditLogService::log(
+            'DOCUMENT_SCAN_FAILED',
+            $version->uploaded_by,
+            $version->document_id,
+            $version->id,
+            ['error' => $exception->getMessage()]
+        );
     }
 }

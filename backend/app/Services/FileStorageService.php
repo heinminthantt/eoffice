@@ -11,25 +11,8 @@ class FileStorageService
     // NOTE: the 'local' disk already roots at storage/app/private
     // (Laravel 11 default), so all paths below are disk-relative with
     // no extra 'private/' segment. DB stores these same relative paths.
-    public static function storeOriginal(UploadedFile $file): array
-    {
-        $randomName = Str::uuid()->toString() . '.pdf';
-        $datePath = now()->format('Y/m/d');
-        $storagePath = "documents/{$datePath}/{$randomName}";
-
-        $disk = Storage::disk('local');
-        $disk->putFileAs("documents/{$datePath}", $file, $randomName);
-
-        $fullPath = storage_path("app/private/{$storagePath}");
-
-        return [
-            'storage_path' => $storagePath,
-            'mime_type' => mime_content_type($fullPath),
-            'file_size' => $disk->size($storagePath),
-            'sha256_hash' => hash_file('sha256', $fullPath),
-        ];
-    }
-
+    // (The old storeOriginal() was removed: it had no callers and its
+    // "documents/Y/m/d" layout disagreed with the quarantine flow.)
     public static function storeQuarantine(UploadedFile $file): string
     {
         $randomName = Str::uuid()->toString() . '.pdf';

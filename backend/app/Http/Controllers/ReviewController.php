@@ -28,21 +28,39 @@ class ReviewController extends Controller
                 abort(400, 'No current version found');
             }
 
-            // Concurrency check
-            $existingReview = DocumentReview::where('document_version_id', $version->id)
+            // Concurrency check: another reviewer's saved review blocks me.
+            $otherReview = DocumentReview::where('document_version_id', $version->id)
                 ->whereNotNull('saved_at')
+                ->where('reviewer_id', '!=', Auth::id())
                 ->first();
 
-            if ($existingReview && $existingReview->reviewer_id !== Auth::id()) {
+            if ($otherReview) {
                 abort(409, 'This document has already been reviewed by another administrator.');
             }
 
-            $review = DocumentReview::create([
-                'document_id' => $document->id,
-                'document_version_id' => $version->id,
-                'reviewer_id' => Auth::id(),
-                'started_at' => now(),
-            ]);
+            // One review per reviewer per version: re-saving replaces my
+            // previous annotations instead of stacking a second review row
+            // (which left the served artifact ambiguous).
+            $review = DocumentReview::where('document_version_id', $version->id)
+                ->where('reviewer_id', Auth::id())
+                ->whereNotNull('saved_at')
+                ->first();
+
+            if ($review) {
+                ReviewAnnotation::where('document_review_id', $review->id)->delete();
+                $review->update([
+                    'reviewed_pdf_path' => null,
+                    'reviewed_pdf_hash' => null,
+                    'reviewed_pdf_status' => null,
+                ]);
+            } else {
+                $review = DocumentReview::create([
+                    'document_id' => $document->id,
+                    'document_version_id' => $version->id,
+                    'reviewer_id' => Auth::id(),
+                    'started_at' => now(),
+                ]);
+            }
 
             $annotations = $request->input('annotations');
 
@@ -97,6 +115,8 @@ class ReviewController extends Controller
 
         $review = DocumentReview::where('document_version_id', $version->id)
             ->whereNotNull('saved_at')
+            ->orderByDesc('saved_at')
+            ->orderByDesc('id')
             ->first();
 
         if (!$review) {

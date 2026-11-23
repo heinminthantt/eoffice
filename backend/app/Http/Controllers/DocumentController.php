@@ -252,6 +252,21 @@ class DocumentController extends Controller
         $this->authorize('update', $document);
 
         return DB::transaction(function () use ($request, $document) {
+            // Validate the replacement PDF BEFORE writing anything:
+            // returning withErrors() from inside the transaction commits,
+            // so validating after the title/category writes used to save
+            // the metadata changes even when the PDF was rejected.
+            $file = $request->hasFile('pdf_file') ? $request->file('pdf_file') : null;
+            $tempPath = null;
+
+            if ($file) {
+                $tempPath = $file->getRealPath();
+
+                if (!PdfProcessingService::validatePdf($tempPath)) {
+                    return back()->withErrors(['pdf_file' => 'Invalid PDF file.']);
+                }
+            }
+
             if ($request->has('title')) {
                 $document->update(['title' => $request->title]);
             }
@@ -263,14 +278,7 @@ class DocumentController extends Controller
             // department_id is intentionally ignored: docs stay in the uploader's
             // own department so they always route to their admin.
 
-            if ($request->hasFile('pdf_file')) {
-                $file = $request->file('pdf_file');
-                $tempPath = $file->getRealPath();
-
-                if (!PdfProcessingService::validatePdf($tempPath)) {
-                    return back()->withErrors(['pdf_file' => 'Invalid PDF file.']);
-                }
-
+            if ($file) {
                 $quarantinePath = FileStorageService::storeQuarantine($file);
 
                 $version = DocumentVersion::create([

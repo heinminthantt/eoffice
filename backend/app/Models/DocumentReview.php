@@ -19,6 +19,7 @@ class DocumentReview extends Model
         'reviewer_id',
         'reviewed_pdf_path',
         'reviewed_pdf_hash',
+        'reviewed_pdf_status',
         'annotation_count',
         'started_at',
         'saved_at',
