@@ -43,8 +43,10 @@ Route::middleware(['auth'])->group(function () {
 
     // Notifications
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
-    Route::post('/notifications/{notification:public_id}/read', [NotificationController::class, 'markAsRead'])->name('notifications.read');
+    // read-all MUST register before the {notification} route: 'read-all'
+    // otherwise binds as a public_id and markAllAsRead is unreachable.
     Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead'])->name('notifications.read-all');
+    Route::post('/notifications/{notification:public_id}/read', [NotificationController::class, 'markAsRead'])->name('notifications.read');
 
     // Documents (Uploader)
     Route::get('/documents', [DocumentController::class, 'index'])->name('documents.index');

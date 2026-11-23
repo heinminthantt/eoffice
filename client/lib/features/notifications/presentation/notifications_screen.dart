@@ -12,7 +12,10 @@ class NotificationsScreen extends ConsumerWidget {
 
   Future<void> _markRead(WidgetRef ref, NotificationItem n) async {
     final dio = ref.read(dioClientProvider);
-    await dio.post('/notifications/${n.publicId}/read');
+    final res = await dio.post('/notifications/${n.publicId}/read');
+    // Dio passes <500 through: a 404/403 here used to look like success and
+    // the UI marked the item read anyway. Only refresh on a real success.
+    if ((res.statusCode ?? 0) >= 400) return;
     ref.invalidate(notifPropsProvider);
     ref.invalidate(notifProvider);
     ref.invalidate(unreadCountProvider);
@@ -20,7 +23,8 @@ class NotificationsScreen extends ConsumerWidget {
 
   Future<void> _markAll(WidgetRef ref) async {
     final dio = ref.read(dioClientProvider);
-    await dio.post('/notifications/read-all');
+    final res = await dio.post('/notifications/read-all');
+    if ((res.statusCode ?? 0) >= 400) return;
     ref.invalidate(notifPropsProvider);
     ref.invalidate(notifProvider);
     ref.invalidate(unreadCountProvider);

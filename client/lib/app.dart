@@ -246,8 +246,12 @@ class _SecureDocAppState extends ConsumerState<SecureDocApp> {
   }
 
   void _onIdle() async {
+    // Real logout, same path as the manual logout button: POST /logout,
+    // clear cookies and secure storage server-side session included.
+    // (Previously this only cleared local storage and routed to /login,
+    // leaving the server session and session cookies alive on the device.)
     try {
-      await ref.read(secureStorageProvider).clearAll();
+      await ref.read(authRepoProvider).logout();
     } catch (_) {}
     appAuthGate.clear();
     _router.go('/login');

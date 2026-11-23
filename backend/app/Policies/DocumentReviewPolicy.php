@@ -9,10 +9,17 @@ class DocumentReviewPolicy
 {
     public function view(User $user, DocumentReview $review): bool
     {
+        $document = $review->document;
         if ($user->isAdmin()) {
-            return true;
+            // Aligned with DocumentPolicy: admins only manage assigned departments.
+            return $user->managesDepartment($document->department_id);
         }
-        return $user->department_id === $review->document->department_id;
+        // Aligned with DocumentPolicy::view — owner, or department colleague
+        // for broadcasts / submitted-flow documents. Drafts stay owner-only.
+        return $user->id === $document->uploader_id
+            || ($user->department_id === $document->department_id
+                && ($document->is_broadcast
+                    || in_array($document->status, ['SUBMITTED', 'UNDER_REVIEW', 'REVIEWED'], true)));
     }
 
     public function create(User $user): bool

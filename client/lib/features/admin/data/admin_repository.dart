@@ -27,9 +27,12 @@ class AdminRepository {
     if (direct.isNotEmpty) return direct;
     return govMetaList(props);
   }
-  Future<void> createCategory(Map<String,dynamic> payload) async => client.post('/admin/categories', data: payload);
-  Future<void> updateCategory(String id, Map<String,dynamic> payload) async => client.post('/admin/categories/$id', data: payload);
-  Future<void> deleteCategory(String id) async => client.dio.delete('/admin/categories/$id');
+  Future<void> createCategory(Map<String,dynamic> payload) async =>
+      _throwIfFailed(await client.post('/admin/categories', data: payload), 'Could not create category');
+  Future<void> updateCategory(String id, Map<String,dynamic> payload) async =>
+      _throwIfFailed(await client.post('/admin/categories/$id', data: payload), 'Could not update category');
+  Future<void> deleteCategory(String id) async =>
+      _throwIfFailed(await client.dio.delete('/admin/categories/$id'), 'Could not delete category');
 
   Future<List<Map<String,dynamic>>> departments() async {
     final res = await client.get('/admin/departments');
@@ -38,12 +41,17 @@ class AdminRepository {
     if (direct.isNotEmpty) return direct;
     return govMetaList(props);
   }
-  Future<void> createDepartment(Map<String,dynamic> p) async => client.post('/admin/departments', data: p);
-  Future<void> updateDepartment(String id, Map<String,dynamic> p) async => client.post('/admin/departments/$id', data: p);
-  Future<void> deleteDepartment(String id) async => client.dio.delete('/admin/departments/$id');
+  Future<void> createDepartment(Map<String,dynamic> p) async =>
+      _throwIfFailed(await client.post('/admin/departments', data: p), 'Could not create department');
+  Future<void> updateDepartment(String id, Map<String,dynamic> p) async =>
+      _throwIfFailed(await client.post('/admin/departments/$id', data: p), 'Could not update department');
+  Future<void> deleteDepartment(String id) async =>
+      _throwIfFailed(await client.dio.delete('/admin/departments/$id'), 'Could not delete department');
 
-  Future<void> markAllNotificationsRead() async => client.post('/notifications/read-all');
-  Future<void> trashDoc(String publicId) async => client.post('/documents/$publicId/trash');
+  Future<void> markAllNotificationsRead() async =>
+      _throwIfFailed(await client.post('/notifications/read-all'), 'Could not mark notifications read');
+  Future<void> trashDoc(String publicId) async =>
+      _throwIfFailed(await client.post('/documents/$publicId/trash'), 'Could not trash document');
 
   /// Users & access: one payload with `users` + `departments`.
   /// Pass search/role/is_active for server-side filtering (JSON paginator or Inertia list).
@@ -110,24 +118,40 @@ class AdminRepository {
   }
 
   Future<void> revokeVpnDevice(String deviceId) async {
-    await client.dio.delete('/admin/vpn-devices/$deviceId');
+    _throwIfFailed(await client.dio.delete('/admin/vpn-devices/$deviceId'),
+        'Could not revoke VPN device');
   }
 
-  static void _throwIfUnprocessable(dynamic res, String fallback) {
+  static void _throwIfUnprocessable(dynamic res, String fallback) =>
+      _throwIfFailed(res, fallback);
+
+  /// Dio lets everything <500 through (validateStatus), so a discarded
+  /// response used to report success for 403/404/419/422 alike. Throw with
+  /// the server's message on any >=400. Success on these web endpoints is
+  /// either 2xx JSON or a redirect back to the resource — the one redirect
+  /// that is never success is to /login (session expired mid-action).
+  static void _throwIfFailed(dynamic res, String fallback) {
     final code = res?.statusCode as int?;
-    if (code == 422) {
-      final d = res?.data;
-      String? msg;
-      if (d is Map) {
-        msg = d['message']?.toString();
-        final errors = d['errors'];
-        if ((msg == null || msg.isEmpty) && errors is Map && errors.isNotEmpty) {
-          final first = (errors.values.first as List?)?.firstOrNull;
-          msg = first?.toString();
-        }
+    if (code == null) return;
+    if (code >= 300 && code < 400) {
+      final location = res?.headers?.value('location') ?? '';
+      if (location.contains('/login')) {
+        throw Exception('Session expired. Please log in again.');
       }
-      throw Exception((msg != null && msg.isNotEmpty) ? msg : fallback);
+      return;
     }
+    if (code < 400) return;
+    final d = res?.data;
+    String? msg;
+    if (d is Map) {
+      msg = d['message']?.toString();
+      final errors = d['errors'];
+      if ((msg == null || msg.isEmpty) && errors is Map && errors.isNotEmpty) {
+        final first = (errors.values.first as List?)?.firstOrNull;
+        msg = first?.toString();
+      }
+    }
+    throw Exception((msg != null && msg.isNotEmpty) ? msg : '$fallback (HTTP $code)');
   }
 
   /// Share a document with department(s): FYI broadcast, read-only copies.
@@ -146,6 +170,17 @@ class AdminRepository {
     for (final id in departmentIds) {
       form.fields.add(MapEntry('department_ids[]', id));
     }
-    await client.post('/admin/broadcast', data: form);
+    final res = await client.post('/admin/broadcast', data: form);
+    _throwIfFailed(res, 'Could not share document');
+    // Broadcast is the exception: failure is back()->withErrors (a redirect
+    // back), success is a redirect to the admin inbox. A redirect anywhere
+    // else means the share did not happen.
+    final code = res.statusCode ?? 0;
+    if (code >= 300 && code < 400) {
+      final location = res.headers.value('location') ?? '';
+      if (!location.contains('/admin/inbox')) {
+        throw Exception('Share was rejected by the server. Check the file and departments and try again.');
+      }
+    }
   }
 }

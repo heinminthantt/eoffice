@@ -43,27 +43,37 @@ class VerificationCodeService
     /** Returns the unconsumed row on success (caller consumes it). */
     public static function check(string $purpose, string $identifier, string $code): ?object
     {
-        $row = DB::table('verification_codes')
-            ->where('purpose', $purpose)
-            ->where('identifier', $identifier)
-            ->whereNull('consumed_at')
-            ->latest('id')
-            ->first();
+        // Increment BEFORE comparing, under a row lock: parallel verify
+        // requests serialise here, so the attempt counter can never be
+        // read stale by two requests at once and the burn limit holds.
+        // (Previously attempts were read, compared, then incremented only
+        // on failure — parallel requests all read the same count.)
+        return DB::transaction(function () use ($purpose, $identifier, $code) {
+            $row = DB::table('verification_codes')
+                ->where('purpose', $purpose)
+                ->where('identifier', $identifier)
+                ->whereNull('consumed_at')
+                ->latest('id')
+                ->lockForUpdate()
+                ->first();
 
-        if (!$row || now()->greaterThan($row->expires_at)) {
-            return null;
-        }
+            if (!$row || now()->greaterThan($row->expires_at)) {
+                return null;
+            }
 
-        if ((int) $row->attempts >= (int) config('sms.code_max_attempts', 5)) {
-            return null;
-        }
-
-        if (!Hash::check($code, $row->code_hash)) {
             DB::table('verification_codes')->where('id', $row->id)->increment('attempts');
-            return null;
-        }
+            $attemptsUsed = (int) $row->attempts + 1;
 
-        return $row;
+            if ($attemptsUsed > (int) config('sms.code_max_attempts', 5)) {
+                return null;
+            }
+
+            if (!Hash::check($code, $row->code_hash)) {
+                return null;
+            }
+
+            return $row;
+        });
     }
 
     public static function consume(int $id): void
