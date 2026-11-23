@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Department;
 use App\Models\User;
+use App\Models\VpnDevice;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Inertia;
@@ -35,10 +36,12 @@ class AdminUserController extends Controller
         if ($request->wantsJson()) {
             $page = $q->paginate(20, ['id', 'public_id', 'name', 'email', 'phone', 'role', 'department_id', 'is_active'])
                 ->appends($request->query());
+            $this->attachVpnActive($page->getCollection());
             return response()->json($page);
         }
 
         $users = $q->get(['id', 'public_id', 'name', 'email', 'phone', 'role', 'department_id', 'is_active']);
+        $this->attachVpnActive($users);
 
         // One holder per department (exclusive) so the client can badge
         // conflicts and offer hand-overs without extra round-trips.
@@ -55,6 +58,21 @@ class AdminUserController extends Controller
             'users' => $users,
             'departments' => $departments,
         ]);
+    }
+
+    /**
+     * One boolean the non-tech admin UI needs: does this person currently
+     * have VPN access? Deliberately NOT the device list — no keys or IPs
+     * are attached here; the users screen only shows "can connect".
+     */
+    private function attachVpnActive($users): void
+    {
+        if ($users->isEmpty()) {
+            return;
+        }
+        $activeIds = VpnDevice::whereIn('user_id', $users->pluck('id'))
+            ->whereNull('revoked_at')->pluck('user_id')->unique();
+        $users->each(fn ($u) => $u->setAttribute('vpn_active', $activeIds->contains($u->id)));
     }
 
     public function store(Request $request)

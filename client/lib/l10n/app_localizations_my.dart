@@ -1147,4 +1147,80 @@ class AppLocalizationsMy extends AppLocalizations {
   @override
   String get manageDeptsSub =>
       'ဝင်ရောက်လာသော စာရွက်စာတမ်းများကို စစ်ဆေးရမည့် ဌာနများ။';
+
+  @override
+  String get vpnTitle => 'VPN အသုံးပြုခွင့်';
+
+  @override
+  String get vpnCanConnect => 'ချိတ်ဆက်နိုင်သည်';
+
+  @override
+  String get vpnCannotConnect => 'မချိတ်ဆက်နိုင်သေးပါ';
+
+  @override
+  String get vpnResetAccess => 'အသုံးပြုခွင့် ပြန်စရန်';
+
+  @override
+  String get vpnTurnOff => 'ပိတ်ရန်';
+
+  @override
+  String get vpnCloseB => 'ပိတ်မည်';
+
+  @override
+  String get vpnSetupCode => 'လက်ပ်တော့အတွက်: တပ်ဆင်ကုဒ် ပြရန်';
+
+  @override
+  String get vpnSetupCodeHelp => 'ဒီကုဒ်ကို လက်ပ်တော့ သို့မဟုတ် အခြားစက်တွင် WireGuard app ဖြင့် သုံးပါ။';
+
+  @override
+  String get vpnSetupCodeEmpty => 'တပ်ဆင်ကုဒ် မရှိသေးပါ။ အသုံးပြုခွင့်ဖွင့်ပါ သို့မဟုတ် ပြန်စပြီး အသစ်ဖန်တီးပါ။';
+
+  @override
+  String get vpnActionFailed => 'တစ်ခုခု မှားယွင်းသွားသည်။ ထပ်ကြိုးစားပါ။';
+
+  @override
+  String get vpnLoadFailed => 'နောက်ဆုံးအခြေအနေ မရနိုင်ပါ။ ချိတ်ဆက်မှု စစ်ပြီး ထပ်ကြိုးစားပါ။';
+
+  @override
+  String get vpnMyTitle => 'VPN';
+
+  @override
+  String get vpnMyHelp => 'ဒီစက်မှ ရုံး network သို့ လုံခြုံစွာ ချိတ်ဆက်ပါ။';
+
+  @override
+  String get vpnConnected => 'ချိတ်ဆက်ထားသည်';
+
+  @override
+  String get vpnNotConnected => 'မချိတ်ဆက်ရသေးပါ';
+
+  @override
+  String get vpnConnectedHint => 'ဒီစက် ရုံး network သို့ ရောက်နိုင်သည်။';
+
+  @override
+  String get vpnConnectHint => 'ဒီစက်ကို ချိတ်ဆက်ရန် ခလုတ်ကို နှိပ်ပါ။';
+
+  @override
+  String get vpnWasReset => 'Admin က သင့်အသုံးပြုခွင့်ကို ပြန်စထားသည်။ ဒီစက်ကို ပြန်တပ်ဆင်ရန် ခလုတ်ကို နှိပ်ပါ။';
+
+  @override
+  String get vpnFirstTime => 'ပထမဆုံး နှိပ်လိုက်လျှင် ဒီစက်ကို အလိုအလျောက် တပ်ဆင်ပေးမည်။ ရိုက်ထည့်ရန် ကုဒ် မလိုပါ။';
+
+  @override
+  String get vpnUnavailable => 'ဒီစက်တွင် အလိုအလျောက် ချိတ်ဆက်မှု မရနိုင်ပါ။ အောက်ပါ တပ်ဆင်ကုဒ်ကို WireGuard app ဖြင့် သုံးပါ။';
+
+  @override
+  String get vpnShowMyCode => 'ကျွန်ုပ်၏ တပ်ဆင်ကုဒ် ပြရန်';
+
+  @override
+  String get vpnRefresh => 'အခြေအနေ ပြန်စစ်ရန်';
+
+  @override
+  String vpnTurnOffConfirm(String name) {
+    return '$name အတွက် VPN အသုံးပြုခွင့် ပိတ်မည်လား? သူ ချိတ်ဆက်နိုင်တော့မည် မဟုတ်ပါ။';
+  }
+
+  @override
+  String vpnResetConfirm(String name) {
+    return '$name အတွက် VPN အသုံးပြုခွင့် ပြန်စမည်လား? လက်ရှိ တပ်ဆင်မှု အလုပ်မလုပ်တော့ဘဲ အသစ် ဖန်တီးပေးမည်။';
+  }
 }

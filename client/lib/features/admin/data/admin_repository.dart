@@ -102,7 +102,7 @@ class AdminRepository {
       final d = res.data;
       final msg = d is Map && (d['message']?.toString().isNotEmpty ?? false)
           ? d['message'].toString()
-          : 'Server refused (HTTP $code). Is the backend rebuilt with latest code?';
+          : 'Could not complete the request (HTTP $code). Please try again.';
       throw Exception(msg);
     }
     final d = res.data;

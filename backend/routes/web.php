@@ -31,6 +31,14 @@ Route::post('/2fa/verify', [AuthController::class, 'verifyTwoFactor'])
 Route::middleware(['auth'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
+    // Self-service VPN: one-tap own-device setup. The target is always the
+    // signed-in user — there is deliberately no {user} parameter here, so
+    // this path can never issue a device for someone else.
+    Route::post('/vpn/my-device', [VpnDeviceController::class, 'storeSelf'])
+        ->middleware('throttle:5,1')->name('vpn.my-device.store');
+    Route::get('/vpn/my-device/status', [VpnDeviceController::class, 'statusSelf'])
+        ->name('vpn.my-device.status');
+
     // Self-service security.
     Route::post('/password/change', [AuthController::class, 'changePassword'])->name('password.change');
     Route::post('/2fa/enable', [AuthController::class, 'enableTwoFactor'])->name('2fa.enable');

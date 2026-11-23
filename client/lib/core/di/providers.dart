@@ -7,6 +7,8 @@ import '../security/secure_storage_service.dart';
 import '../../features/auth/data/auth_repository.dart';
 import '../../features/documents/data/document_repository.dart';
 import '../../features/admin/data/admin_repository.dart';
+import '../../features/vpn/data/vpn_repository.dart';
+import '../../features/vpn/data/vpn_tunnel_service.dart';
 
 /// Central configuration provider — can be overridden in ProviderScope for staging/prod
 final appConfigProvider = Provider<AppConfig>((ref) => AppConfig.dev);
@@ -22,10 +24,22 @@ final dioClientProvider = Provider<DioClient>((ref) {
   return DioClient(config: config, storage: storage);
 });
 
+/// In-app WireGuard tunnel (Batch 6). All plugin calls live behind this
+/// abstraction; on platforms without tunnel support it reports
+/// isSupported == false and the VPN screen falls back to the setup code.
+final vpnTunnelProvider = Provider<VpnTunnelService>((ref) {
+  return WireGuardTunnelService();
+});
+
+final vpnRepoProvider = Provider<VpnRepository>((ref) {
+  final dio = ref.watch(dioClientProvider);
+  return VpnRepository(dio);
+});
+
 final authRepoProvider = Provider<AuthRepository>((ref) {
   final dio = ref.watch(dioClientProvider);
   final storage = ref.watch(secureStorageProvider);
-  return AuthRepository(dio, storage);
+  return AuthRepository(dio, storage, tunnel: ref.watch(vpnTunnelProvider));
 });
 
 final docRepoProvider = Provider<DocumentRepository>((ref) {

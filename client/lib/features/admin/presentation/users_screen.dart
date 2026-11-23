@@ -171,6 +171,9 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
       context: context,
       builder: (ctx) => _VpnDialog(user: u),
     );
+    // Access may have changed inside the dialog — refresh so the
+    // vpn_active state on the tiles tells the truth again.
+    if (mounted) _load();
   }
 
   Future<void> _toggleActive(Map<String, dynamic> u) async {
@@ -573,7 +576,9 @@ class _UserTile extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(
-                      icon: Icon(Icons.key_outlined, size: 19, color: context.gov.ink2),
+                      // Green key = this person can connect (server-provided
+                      // vpn_active); grey = no VPN access.
+                      icon: Icon(Icons.key_outlined, size: 19, color: user['vpn_active'] == true ? context.gov.positiveDeep : context.gov.ink2),
                       tooltip: 'VPN',
                       onPressed: onVpn,
                       visualDensity: VisualDensity.compact,
@@ -710,8 +715,22 @@ class _EditAccountDialogState extends ConsumerState<_EditAccountDialog> {
   }
 }
 
-/// One-click VPN: list devices, issue one (private shown ONCE as text for
-/// Windows file-import / Android QR scan via OS WireGuard app), revoke lost ones.
+/// One-click VPN access for one person — the whole UI is a switch:
+///
+/// * On  → a device is issued with an automatic label. No typing, no
+///   keys or IPs shown; the person's own app picks the config up via
+///   the self-service flow, or the setup code below is used once.
+/// * Off → asks first (this used to revoke instantly with no
+///   confirmation), then revokes all their active devices.
+/// * Reset access → issue a fresh device, then revoke the old ones.
+///   Issue-first is deliberate: while ip_address is unique across
+///   revoked rows (WG-1), revoking first can make the re-issue fail
+///   on the freed IP. Batch 1's migration removes that constraint.
+///
+/// The setup code (QR + config text) exists only in memory, only right
+/// after an issue/reset — the server shows it exactly once and it is
+/// never persisted. It sits in a collapsed section because the normal
+/// path (the person's own app) never needs it.
 class _VpnDialog extends ConsumerStatefulWidget {
   final Map<String, dynamic> user;
   const _VpnDialog({required this.user});
@@ -722,20 +741,17 @@ class _VpnDialog extends ConsumerStatefulWidget {
 
 class _VpnDialogState extends ConsumerState<_VpnDialog> {
   List<Map<String, dynamic>> _devices = [];
-  bool _loading = true;
-  String? _error, _onceConfig, _onceIp;
-  final _label = TextEditingController(text: 'phone');
+  bool _loading = true, _busy = false;
+  String? _error, _onceConfig;
+
+  List<Map<String, dynamic>> get _active => _devices
+      .where((d) => (d['revoked_at'] ?? '').toString().isEmpty)
+      .toList();
 
   @override
   void initState() {
     super.initState();
     _load();
-  }
-
-  @override
-  void dispose() {
-    _label.dispose();
-    super.dispose();
   }
 
   Future<void> _load() async {
@@ -745,38 +761,110 @@ class _VpnDialogState extends ConsumerState<_VpnDialog> {
           .read(adminRepoProvider)
           .vpnDevices(widget.user['id'].toString());
     } catch (e) {
-      _error = e.toString();
+      _error = e.toString().replaceAll('Exception:', '').trim();
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
-  Future<void> _issue() async {
+  Future<void> _turnOn() async {
+    final l10n = AppLocalizations.of(context)!;
     setState(() {
+      _busy = true;
       _error = null;
-      _onceConfig = null;
-      _onceIp = null;
     });
     try {
-      final r = await ref.read(adminRepoProvider).issueVpnDevice(
-          widget.user['id'].toString(),
-          _label.text.trim().isEmpty ? 'device' : _label.text.trim());
+      final r = await ref
+          .read(adminRepoProvider)
+          .issueVpnDevice(widget.user['id'].toString(), 'phone');
       final cfg = (r['client_config'] ?? '').toString();
-      if (cfg.isEmpty) throw Exception('Empty response — rebuild the backend (docker compose up -d --build).');
-      setState(() {
-        _onceConfig = cfg;
-        _onceIp = (r['ip_address'] ?? '').toString();
-      });
-      _load();
+      if (cfg.isEmpty) throw Exception(l10n.vpnActionFailed);
+      _onceConfig = cfg;
+      await _load();
     } catch (e) {
-      setState(() => _error = e.toString().replaceAll('Exception:', '').trim());
+      if (mounted) {
+        setState(() => _error = e.toString().replaceAll('Exception:', '').trim());
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<bool> _confirm(String message, String action) async {
+    final l10n = AppLocalizations.of(context)!;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.vpnTitle),
+        content: Text(message),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancelB)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(action)),
+        ],
+      ),
+    );
+    return ok == true;
+  }
+
+  Future<void> _turnOff() async {
+    final l10n = AppLocalizations.of(context)!;
+    final name = (widget.user['name'] ?? '').toString();
+    if (!await _confirm(l10n.vpnTurnOffConfirm(name), l10n.vpnTurnOff)) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      for (final d in _active) {
+        await ref.read(adminRepoProvider).revokeVpnDevice(d['id'].toString());
+      }
+      _onceConfig = null;
+      await _load();
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = e.toString().replaceAll('Exception:', '').trim());
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _reset() async {
+    final l10n = AppLocalizations.of(context)!;
+    final name = (widget.user['name'] ?? '').toString();
+    if (!await _confirm(l10n.vpnResetConfirm(name), l10n.vpnResetAccess)) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final previous = _active;
+      final r = await ref
+          .read(adminRepoProvider)
+          .issueVpnDevice(widget.user['id'].toString(), 'phone');
+      final cfg = (r['client_config'] ?? '').toString();
+      if (cfg.isEmpty) throw Exception(l10n.vpnActionFailed);
+      _onceConfig = cfg;
+      for (final d in previous) {
+        await ref.read(adminRepoProvider).revokeVpnDevice(d['id'].toString());
+      }
+      await _load();
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = e.toString().replaceAll('Exception:', '').trim());
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final t = context.gov;
+    final canConnect = _active.isNotEmpty;
     return AlertDialog(
-      title: Text('VPN — ${widget.user['name'] ?? ''}'),
+      title: Text('${l10n.vpnTitle} — ${widget.user['name'] ?? ''}'),
       content: SizedBox(
         width: 420,
         child: SingleChildScrollView(
@@ -786,61 +874,77 @@ class _VpnDialogState extends ConsumerState<_VpnDialog> {
             children: [
               if (_loading)
                 const LinearProgressIndicator()
-              else if (_devices.isEmpty)
-                Text('No VPN devices yet — issue the first one below.',
-                    style: TextStyle(fontSize: 13, color: context.gov.ink2))
-              else
-                for (final d in _devices)
-                  ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text('${d['label'] ?? ''} · ${d['ip_address'] ?? ''}'),
-                    subtitle: Text((d['revoked_at'] ?? '').toString().isEmpty ? 'active' : 'revoked',
-                        style: const TextStyle(fontSize: 12)),
-                    trailing: (d['revoked_at'] ?? '').toString().isEmpty
-                        ? TextButton(
-                            onPressed: () async {
-                              await ref.read(adminRepoProvider).revokeVpnDevice(d['id'].toString());
-                              _load();
-                            },
-                            child: const Text('Revoke'),
-                          )
-                        : null,
-                  ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(child: TextField(controller: _label, decoration: const InputDecoration(hintText: 'New device label (e.g. phone)'))),
-                  const SizedBox(width: 8),
-                  FilledButton(onPressed: _issue, child: const Text('Issue')),
-                ],
-              ),
-              // ponytail: config shown once, never persisted on device — user copies to OS WireGuard app now.
-              if ((_onceConfig ?? '').isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Text('Give to user NOW ($_onceIp) — shown once, server syncs it within a minute:',
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 6),
-                Center(
-                  child: QrImageView(
-                    data: _onceConfig!,
-                    size: 220,
-                    backgroundColor: Colors.white,
-                  ),
+              else ...[
+                Row(
+                  children: [
+                    Icon(Icons.circle, size: 11, color: canConnect ? t.positive : t.ink3),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        canConnect ? l10n.vpnCanConnect : l10n.vpnCannotConnect,
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: t.ink),
+                      ),
+                    ),
+                    if (_busy)
+                      const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2.5),
+                      )
+                    else
+                      Switch(
+                        value: canConnect,
+                        onChanged: (v) => v ? _turnOn() : _turnOff(),
+                      ),
+                  ],
                 ),
-                const SizedBox(height: 6),
-                SelectableText(_onceConfig!, style: govMonoStyle.copyWith(fontSize: 11)),
+                if (canConnect)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: _busy ? null : _reset,
+                      icon: const Icon(Icons.refresh, size: 16),
+                      label: Text(l10n.vpnResetAccess),
+                    ),
+                  ),
+                ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  childrenPadding: EdgeInsets.zero,
+                  title: Text(l10n.vpnSetupCode, style: TextStyle(fontSize: 13, color: t.ink)),
+                  children: [
+                    if (_onceConfig != null) ...[
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(l10n.vpnSetupCodeHelp, style: TextStyle(fontSize: 12, color: t.ink2)),
+                      ),
+                      const SizedBox(height: 6),
+                      Center(
+                        child: QrImageView(
+                          data: _onceConfig!,
+                          size: 200,
+                          backgroundColor: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      SelectableText(_onceConfig!, style: govMonoStyle.copyWith(fontSize: 11)),
+                    ] else
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(l10n.vpnSetupCodeEmpty, style: TextStyle(fontSize: 12, color: t.ink2)),
+                      ),
+                  ],
+                ),
               ],
               if (_error != null) ...[
                 const SizedBox(height: 8),
-                Text(_error!, style: TextStyle(color: context.gov.danger, fontSize: 13)),
+                Text(_error!, style: TextStyle(color: t.danger, fontSize: 13)),
               ],
             ],
           ),
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(l10n.vpnCloseB)),
       ],
     );
   }

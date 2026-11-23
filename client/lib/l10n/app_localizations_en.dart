@@ -1145,4 +1145,80 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get manageDeptsSub => 'Departments that review incoming documents.';
+
+  @override
+  String get vpnTitle => 'VPN access';
+
+  @override
+  String get vpnCanConnect => 'Can connect';
+
+  @override
+  String get vpnCannotConnect => 'Cannot connect';
+
+  @override
+  String get vpnResetAccess => 'Reset access';
+
+  @override
+  String get vpnTurnOff => 'Turn off';
+
+  @override
+  String get vpnCloseB => 'Close';
+
+  @override
+  String get vpnSetupCode => 'For laptops: show setup code';
+
+  @override
+  String get vpnSetupCodeHelp => 'Use this code with the WireGuard app on a laptop or another device.';
+
+  @override
+  String get vpnSetupCodeEmpty => 'No setup code yet. Turn access on, or reset access, to create one.';
+
+  @override
+  String get vpnActionFailed => 'Something went wrong. Please try again.';
+
+  @override
+  String get vpnLoadFailed => 'Could not load the latest status. Check the connection and try again.';
+
+  @override
+  String get vpnMyTitle => 'VPN';
+
+  @override
+  String get vpnMyHelp => 'Connect to the office network securely from this device.';
+
+  @override
+  String get vpnConnected => 'Connected';
+
+  @override
+  String get vpnNotConnected => 'Not connected';
+
+  @override
+  String get vpnConnectedHint => 'This device can reach the office network.';
+
+  @override
+  String get vpnConnectHint => 'Tap the switch to connect this device.';
+
+  @override
+  String get vpnWasReset => 'Your access was reset by an admin. Tap the switch to set up this device again.';
+
+  @override
+  String get vpnFirstTime => 'The first tap sets this device up automatically. There are no codes to type.';
+
+  @override
+  String get vpnUnavailable => 'Automatic connection is not available on this device. Use the setup code below with the WireGuard app.';
+
+  @override
+  String get vpnShowMyCode => 'Show my setup code';
+
+  @override
+  String get vpnRefresh => 'Refresh status';
+
+  @override
+  String vpnTurnOffConfirm(String name) {
+    return 'Turn off VPN access for $name? They will no longer be able to connect.';
+  }
+
+  @override
+  String vpnResetConfirm(String name) {
+    return 'Reset VPN access for $name? Their current setup will stop working and a new one will be created.';
+  }
 }
