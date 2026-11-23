@@ -154,18 +154,21 @@ class DioClient {
       logPrint: kDebugMode ? debugPrint : null,
       retries: 2,
       retryDelays: const [Duration(seconds: 1), Duration(seconds: 2)],
-      retryableExtraStatuses: const {502, 503, 504},
       // Never replay non-idempotent requests: if a POST committed on the
       // server before the connection dropped (or a proxy returned 502),
       // an automatic retry creates a duplicate document / review / VPN
       // device — the server honours no idempotency key. GET/HEAD/OPTIONS
       // keep the default retry behaviour.
+      // (In dio_smart_retry 7.x the default evaluator is the static
+      // RetryInterceptor.defaultRetryEvaluator; 502/503/504 are already
+      // in its defaultRetryableStatuses, and the package forbids passing
+      // retryableExtraStatuses together with a custom evaluator.)
       retryEvaluator: (e, attempt) async {
         final method = e.requestOptions.method.toUpperCase();
         if (method != 'GET' && method != 'HEAD' && method != 'OPTIONS') {
           return false;
         }
-        return defaultRetryEvaluator(e, attempt);
+        return RetryInterceptor.defaultRetryEvaluator(e, attempt);
       },
     ));
 

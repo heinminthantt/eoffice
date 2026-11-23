@@ -380,26 +380,11 @@ class DocumentRepository {
           final any = govMetaList(props);
           if (any.isNotEmpty) return any;
         }
-      } catch (_) {}
-    }
-    return [];
-  }
-
-  Future<List<Map<String, dynamic>>> departments() async {
-    for (final path in ['/documents', '/documents/create', '/admin/departments']) {
-      try {
-        final res = await client.get(path, query: {'page': 1});
-        final props = DioClient.props(res);
-        final depts = govMetaList(props['departments']);
-        if (depts.isNotEmpty) return depts;
-        if (path.startsWith('/admin')) {
-          final any = govMetaList(props);
-          if (any.isNotEmpty) return any;
-        }
       } catch (e) {
         if (kDebugMode) debugPrint('departments() path $path failed: $e');
       }
     }
     return [];
   }
+
 }

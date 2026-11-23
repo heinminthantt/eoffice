@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 // device from the audit environment. First `flutter pub get` + analyze +
 // a real Android device test happen on Min's machine.
 import 'package:wireguard_flutter/wireguard_flutter.dart';
+import 'package:wireguard_flutter/wireguard_flutter_platform_interface.dart';
 
 enum VpnTunnelState { connected, connecting, disconnected, unavailable }
 
@@ -38,7 +39,7 @@ class WireGuardTunnelService implements VpnTunnelService {
   // the applicationId in android/app/build.gradle.kts.
   static const _providerBundleId = 'gov.eoffice.secure_review';
 
-  final WireGuardFlutter _wg = WireGuardFlutter.instance;
+  final WireGuardFlutterInterface _wg = WireGuardFlutter.instance;
   bool _initialized = false;
 
   @override
