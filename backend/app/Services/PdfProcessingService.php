@@ -103,6 +103,16 @@ class PdfProcessingService
 
     private static function drawAnnotation(ReviewPdf $pdf, $ann, float $pageHeightPt): void
     {
+        // Contract v2 types with non-stroke payloads.
+        if ($ann->annotation_type === 'rectangle') {
+            self::drawRectangle($pdf, $ann, $pageHeightPt);
+            return;
+        }
+        if ($ann->annotation_type === 'text') {
+            self::drawTextNote($pdf, $ann, $pageHeightPt);
+            return;
+        }
+
         $points = is_array($ann->stroke_points) ? $ann->stroke_points : json_decode((string) $ann->stroke_points, true);
         if (!is_array($points) || count($points) === 0) {
             return;
@@ -154,6 +164,57 @@ class PdfProcessingService
             $pdf->setAlpha(1.0);
         }
         $pdf->_out('Q');
+    }
+
+    private static function drawRectangle(ReviewPdf $pdf, $ann, float $pageHeightPt): void
+    {
+        if ($ann->x === null || $ann->y === null || $ann->width === null || $ann->height === null) {
+            return;
+        }
+        [$r, $g, $b] = self::colorToRgb((string) $ann->color);
+        $width = max(0.5, (float) ($ann->thickness ?? 2));
+
+        // Stored rect is top-left origin; PDF rect op wants the lower-left
+        // corner in bottom-left origin.
+        $x = (float) $ann->x;
+        $lowerY = $pageHeightPt - (float) $ann->y - (float) $ann->height;
+
+        $pdf->_out('q');
+        $pdf->inkStyle($r / 255, $g / 255, $b / 255, $width);
+        $pdf->_out(sprintf('%F %F %F %F re S', $x, $lowerY, (float) $ann->width, (float) $ann->height));
+        $pdf->_out('Q');
+    }
+
+    private static function drawTextNote(ReviewPdf $pdf, $ann, float $pageHeightPt): void
+    {
+        if ($ann->x === null || $ann->y === null) {
+            return;
+        }
+        [$r, $g, $b] = self::colorToRgb((string) $ann->color);
+        $x = (float) $ann->x;
+        $y = (float) $ann->y;
+        $size = max(6.0, min(72.0, (float) ($ann->font_size ?? 16)));
+
+        // Note marker: a filled square at the anchor so the note's
+        // position survives flattening even when its text cannot render.
+        $pdf->_out('q');
+        $pdf->_out(sprintf('%.3F %.3F %.3F rg', $r / 255, $g / 255, $b / 255));
+        $pdf->_out(sprintf('%F %F %F %F re f', $x, $pageHeightPt - $y - 10, 10.0, 10.0));
+        $pdf->_out('Q');
+
+        // Text itself only when it is printable ASCII: FPDF's core
+        // helvetica has no Burmese (or any complex-script) glyphs and no
+        // shaping, so non-ASCII notes flatten as the marker alone and the
+        // full text remains in the review record. (Spec §2.3 fallback:
+        // server-side image rendering is a later spike, not faked here.)
+        $text = (string) ($ann->text ?? '');
+        if ($text !== '' && preg_match('/^[\x20-\x7E]+$/', $text)) {
+            $pdf->SetFont('helvetica', '', $size);
+            $pdf->SetTextColor($r, $g, $b);
+            // FPDF Text() takes a baseline in top-left origin — the same
+            // space the client stores — offset right of the marker.
+            $pdf->Text($x + 14, $y + $size, $text);
+        }
     }
 
     private static function colorToRgb(string $color): array

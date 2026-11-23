@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/utils/platform_info.dart';
 import '../../../../core/theme/gov_theme.dart';
+import '../../../../../l10n/app_localizations.dart';
 import '../../logic/pdf_viewer_controller.dart';
 import '../../logic/annotation_controller.dart';
 import 'pdf_annotation_painter.dart';
@@ -42,6 +43,10 @@ class _PdfPageViewState extends ConsumerState<PdfPageView> {
   Size _pdfSize = const Size(595, 842); // A4 fallback
   List<Offset> _current = [];
   Offset? _eraserPoint;
+  // One token per eraser drag: every move event of the drag carries it,
+  // so the controller folds the whole drag into a single undo command.
+  Object _eraserGesture = Object();
+  Offset? _textTapPoint;
   double _hOffset = 0;
   Timer? _zoomDebounce;
   int _loadGen = 0;
@@ -96,6 +101,9 @@ class _PdfPageViewState extends ConsumerState<PdfPageView> {
       final img = await ctrl.cache.getPage(handle, widget.pageNumber, scale: scale);
       if (!mounted || gen != _loadGen) return;
       _renderedScale = scale;
+      // R-7 ownership: _image is owned by PdfCacheManager (it disposes on
+      // eviction/clear and on replacement in _put). This view must NOT
+      // dispose it — the same image may be handed to a rebuilt view.
       setState(() => _image = img);
     } catch (e) {
       debugPrint('Page ${widget.pageNumber} render failed: $e');
@@ -142,6 +150,51 @@ class _PdfPageViewState extends ConsumerState<PdfPageView> {
       screen.dx * _pdfSize.width / widgetSize.width,
       screen.dy * _pdfSize.height / widgetSize.height,
     );
+  }
+
+  /// Text tool: a tap drops a free-text note at [pdfPoint]. The note is
+  /// created through the normal addStroke path, so it is undoable and
+  /// saves through the v2 contract like every other type.
+  Future<void> _promptTextNote(Offset pdfPoint) async {
+    final l10n = AppLocalizations.of(context)!;
+    final textController = TextEditingController();
+    final text = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.textNoteTitle),
+        content: TextField(
+          controller: textController,
+          autofocus: true,
+          maxLines: 3,
+          maxLength: 500,
+          decoration: InputDecoration(hintText: l10n.textNoteHint),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(l10n.cancelB),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(textController.text.trim()),
+            child: Text(l10n.addB),
+          ),
+        ],
+      ),
+    );
+    textController.dispose();
+    if (text == null || text.isEmpty || !mounted) return;
+    final ann = ref.read(annotationControllerProvider);
+    ref.read(annotationControllerProvider.notifier).addStroke(
+          AnnotationStroke(
+            pageNumber: widget.pageNumber,
+            points: [pdfPoint],
+            color: ann.textColor,
+            thickness: ann.textFontSize,
+            type: 'text',
+            text: text,
+            fontSize: ann.textFontSize,
+          ),
+        );
   }
 
   @override
@@ -273,6 +326,7 @@ class _PdfPageViewState extends ConsumerState<PdfPageView> {
                                   final pt =
                                       _toPdfPoint(d.localFocalPoint, widgetSize);
                                   if (annState.tool == Tool.eraser) {
+                                    _eraserGesture = Object();
                                     setState(() => _eraserPoint =
                                         d.localFocalPoint);
                                     ref
@@ -286,9 +340,13 @@ class _PdfPageViewState extends ConsumerState<PdfPageView> {
                                             thickness: 20,
                                             type: 'eraser',
                                           ),
+                                          gesture: _eraserGesture,
                                         );
-                                  } else if (annState.tool == Tool.line) {
+                                  } else if (annState.tool == Tool.line ||
+                                      annState.tool == Tool.rectangle) {
                                     setState(() => _current = [pt, pt]);
+                                  } else if (annState.tool == Tool.text) {
+                                    _textTapPoint = pt;
                                   } else {
                                     setState(() => _current = [pt]);
                                   }
@@ -304,6 +362,7 @@ class _PdfPageViewState extends ConsumerState<PdfPageView> {
                                 // half-stroke on the page.
                                 if (d.pointerCount > 1 && _isDrawing) {
                                   _isDrawing = false;
+                                  _textTapPoint = null;
                                   if (_current.isNotEmpty) {
                                     setState(() => _current = []);
                                   }
@@ -315,6 +374,9 @@ class _PdfPageViewState extends ConsumerState<PdfPageView> {
                                 // ── 1 finger: draw / erase / line ─────────
                                 if (d.pointerCount <= 1) {
                                   if (_isDrawing && canDraw) {
+                                    // Text is tap-to-place: no in-progress
+                                    // stroke while the finger moves.
+                                    if (annState.tool == Tool.text) return;
                                     final pt = _toPdfPoint(
                                         d.localFocalPoint, widgetSize);
                                     if (annState.tool == Tool.eraser) {
@@ -328,8 +390,10 @@ class _PdfPageViewState extends ConsumerState<PdfPageView> {
                                           thickness: 20,
                                           type: 'eraser',
                                         ),
+                                        gesture: _eraserGesture,
                                       );
-                                    } else if (annState.tool == Tool.line) {
+                                    } else if (annState.tool == Tool.line ||
+                                        annState.tool == Tool.rectangle) {
                                       if (_current.isNotEmpty) {
                                         setState(() => _current = [
                                               _current.first,
@@ -391,13 +455,19 @@ class _PdfPageViewState extends ConsumerState<PdfPageView> {
                                 if (_isDrawing && canDraw) {
                                   if (annState.tool == Tool.eraser) {
                                     setState(() => _eraserPoint = null);
+                                  } else if (annState.tool == Tool.text) {
+                                    final tap = _textTapPoint;
+                                    _textTapPoint = null;
+                                    if (tap != null) _promptTextNote(tap);
                                   } else if (_current.isNotEmpty) {
                                     final tool = annState.tool;
                                     final type = tool == Tool.highlighter
                                         ? 'highlighter'
                                         : tool == Tool.line
                                             ? 'line'
-                                            : 'pen';
+                                            : tool == Tool.rectangle
+                                                ? 'rectangle'
+                                                : 'pen';
                                     ref
                                         .read(annotationControllerProvider
                                             .notifier)
@@ -443,6 +513,7 @@ class _PdfPageViewState extends ConsumerState<PdfPageView> {
                                   isHighlighter:
                                       annState.tool == Tool.highlighter,
                                   isLine: annState.tool == Tool.line,
+                                  isRectangle: annState.tool == Tool.rectangle,
                                   eraserPoint: _eraserPoint,
                                   pdfSize: _pdfSize,
                                   widgetSize: widgetSize,

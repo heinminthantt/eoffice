@@ -1032,6 +1032,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get toolLine => 'Straight line — tap again for colors';
 
   @override
+  String get toolRect => 'Rectangle — tap again for colors';
+
+  @override
+  String get toolText => 'Text note — tap a page to place it';
+
+  @override
+  String get toolAnnotate => 'Annotate';
+
+  @override
+  String get toolDoneAnnotating => 'Done annotating';
+
+  @override
+  String get textNoteTitle => 'Add text note';
+
+  @override
+  String get textNoteHint => 'Type the note';
+
+  @override
   String get toolEraser => 'Eraser';
 
   @override

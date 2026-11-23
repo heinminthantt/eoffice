@@ -34,7 +34,14 @@ class PdfCacheManager {
           final pf = engine.renderPage(doc, page + 1, scale: scale);
           _inFlight[nk] = pf;
           pf.then((nextImg) {
-            if (!_mem.containsKey(nk)) _put(nk, nextImg);
+            // R-7: if the key was populated while this prefetch was in
+            // flight, the prefetched image has no owner — dispose it
+            // instead of leaking the bitmap.
+            if (!_mem.containsKey(nk)) {
+              _put(nk, nextImg);
+            } else if (!identical(_mem[nk], nextImg)) {
+              try { nextImg.dispose(); } catch (_) {}
+            }
           }).catchError((_) {}).whenComplete(() => _inFlight.remove(nk));
         }
       }
@@ -45,7 +52,13 @@ class PdfCacheManager {
   }
 
   void _put(String k, ui.Image img) {
-    if (_mem.length >= maxMemoryEntries) {
+    // R-7: replacing an existing entry must dispose the replaced image;
+    // overwriting the map slot alone leaked the old bitmap.
+    final replaced = _mem[k];
+    if (replaced != null && !identical(replaced, img)) {
+      try { replaced.dispose(); } catch (_) {}
+    }
+    if (_mem.length >= maxMemoryEntries && !_mem.containsKey(k)) {
       final evict = _lru.keys.first;
       final old = _mem.remove(evict);
       _lru.remove(evict);

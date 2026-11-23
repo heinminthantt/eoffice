@@ -6,8 +6,9 @@ import 'package:secure_document_review/core/pdf/pdf_engine.dart';
 // - Laravel `decimal` casts serialize numbers as STRINGS ("3.00"); parsing
 //   must tolerate those (a throwing cast emptied the whole overlay, so
 //   reviewed docs showed no annotations until the flattened PDF was opened).
-// - The server (and web client) only know pen/highlighter/eraser; line
-//   strokes travel as 2-point pen paths or the entire save 422s.
+// - Contract v2 (Batch 9): the server accepts line natively, so line
+//   strokes now travel as 'line' (in v1 they were re-mapped to 2-point
+//   pen paths because a real 'line' type 422'd the whole save).
 void main() {
   Map<String, dynamic> serverShape({
     Object? pageNumber = 2,
@@ -51,7 +52,7 @@ void main() {
     expect(s.points, isEmpty);
   });
 
-  test('toJson sends line strokes as pen (server + web contract)', () {
+  test('toJson sends line strokes as line (contract v2)', () {
     final line = AnnotationStroke(
       pageNumber: 1,
       points: const [Offset(0, 0), Offset(10, 10)],
@@ -59,7 +60,7 @@ void main() {
       thickness: 3,
       type: 'line',
     );
-    expect(line.toJson()['annotation_type'], 'pen');
+    expect(line.toJson()['annotation_type'], 'line');
 
     final pen = AnnotationStroke(
       pageNumber: 1,

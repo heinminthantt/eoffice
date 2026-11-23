@@ -9,11 +9,20 @@ class AnnotationToolbar extends ConsumerStatefulWidget {
   final VoidCallback onToggleFullscreen;
   final bool editable;
 
+  /// Whether the user may annotate at all (admin, not read-only). When
+  /// true but [editable] is false, the bar is in read mode and shows an
+  /// Annotate button instead of the drawing tools (Xodo pattern: the
+  /// viewer opens for reading; tools are one tap away).
+  final bool canAnnotate;
+  final VoidCallback? onToggleAnnotate;
+
   const AnnotationToolbar({
     super.key,
     required this.isFullscreen,
     required this.onToggleFullscreen,
     this.editable = true,
+    this.canAnnotate = false,
+    this.onToggleAnnotate,
   });
 
   @override
@@ -52,8 +61,12 @@ class _AnnotationToolbarState extends ConsumerState<AnnotationToolbar> {
 
   List<double> _sizesFor(Tool t) {
     if (t == Tool.highlighter) return [10.0, 16.0, 24.0];
+    if (t == Tool.text) return [12.0, 16.0, 20.0, 28.0];
     return [2.0, 4.0, 7.0];
   }
+
+  bool _isCustomizable(Tool tool) =>
+      tool == Tool.pen || tool == Tool.highlighter || tool == Tool.line || tool == Tool.rectangle || tool == Tool.text;
 
   void _onToolPressed(Tool tool) {
     final notifier = ref.read(annotationControllerProvider.notifier);
@@ -63,7 +76,7 @@ class _AnnotationToolbarState extends ConsumerState<AnnotationToolbar> {
       // Re-tapping the active customizable tool toggles its color/size
       // popover. Selecting a tool never auto-opens it — the popover
       // popping on every switch was disorienting.
-      if (tool == Tool.pen || tool == Tool.highlighter || tool == Tool.line) {
+      if (_isCustomizable(tool)) {
         setState(() {
           _popoverTool = _popoverTool == tool ? null : tool;
         });
@@ -120,6 +133,16 @@ class _AnnotationToolbarState extends ConsumerState<AnnotationToolbar> {
             child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              // Read mode: one tap enters annotate mode.
+              if (!widget.editable && widget.canAnnotate && widget.onToggleAnnotate != null) ...[
+                _toolButton(
+                  icon: Icons.edit_note_outlined,
+                  tooltip: AppLocalizations.of(context)!.toolAnnotate,
+                  isSelected: false,
+                  onTap: widget.onToggleAnnotate!,
+                ),
+                _divider(),
+              ],
               if (widget.editable) ...[
                 // Pan Tool
                 _toolButton(
@@ -148,6 +171,20 @@ class _AnnotationToolbarState extends ConsumerState<AnnotationToolbar> {
                   tooltip: AppLocalizations.of(context)!.toolLine,
                   isSelected: state.tool == Tool.line,
                   onTap: () => _onToolPressed(Tool.line),
+                ),
+                // Rectangle Tool
+                _toolButton(
+                  icon: Icons.crop_square_rounded,
+                  tooltip: AppLocalizations.of(context)!.toolRect,
+                  isSelected: state.tool == Tool.rectangle,
+                  onTap: () => _onToolPressed(Tool.rectangle),
+                ),
+                // Free-text note Tool
+                _toolButton(
+                  icon: Icons.text_fields_rounded,
+                  tooltip: AppLocalizations.of(context)!.toolText,
+                  isSelected: state.tool == Tool.text,
+                  onTap: () => _onToolPressed(Tool.text),
                 ),
                 // Eraser Tool
                 _toolButton(
@@ -230,6 +267,17 @@ class _AnnotationToolbarState extends ConsumerState<AnnotationToolbar> {
                 enabled: true,
                 onTap: widget.onToggleFullscreen,
               ),
+
+              // Annotate mode exit (back to read mode)
+              if (widget.editable && widget.onToggleAnnotate != null) ...[
+                _divider(),
+                _toolButton(
+                  icon: Icons.check_rounded,
+                  tooltip: AppLocalizations.of(context)!.toolDoneAnnotating,
+                  isSelected: false,
+                  onTap: widget.onToggleAnnotate!,
+                ),
+              ],
             ],
             ),
           ),

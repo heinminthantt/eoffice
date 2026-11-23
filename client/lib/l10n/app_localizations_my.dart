@@ -1032,6 +1032,24 @@ class AppLocalizationsMy extends AppLocalizations {
   String get toolLine => 'မျဉ်းဖြောင့် — အရောင်ပြောင်းရန် ထပ်နှိပ်ပါ';
 
   @override
+  String get toolRect => 'စတုဂံ — အရောင်ပြောင်းရန် ထပ်နှိပ်ပါ';
+
+  @override
+  String get toolText => 'စာမှတ်ချက် — ထားလိုသည့်နေရာကို နှိပ်ပါ';
+
+  @override
+  String get toolAnnotate => 'မှတ်ချက် ရေးရန်';
+
+  @override
+  String get toolDoneAnnotating => 'မှတ်ချက် ရေးပြီး';
+
+  @override
+  String get textNoteTitle => 'စာမှတ်ချက် ထည့်ရန်';
+
+  @override
+  String get textNoteHint => 'မှတ်ချက်ကို ရိုက်ထည့်ပါ';
+
+  @override
   String get toolEraser => 'ဖျက်စက်';
 
   @override
