@@ -5,8 +5,13 @@ namespace App\Listeners;
 use App\Events\DocumentReviewed;
 use App\Models\Notification;
 use App\Services\AuditLogService;
+use Illuminate\Contracts\Queue\ShouldQueue;
 
-class NotifyUploaderDocumentReviewed
+/**
+ * Queued (Redis, QUEUE_CONNECTION=redis): notification writes must not
+ * block the review web request that dispatched the event.
+ */
+class NotifyUploaderDocumentReviewed implements ShouldQueue
 {
     public function handle(DocumentReviewed $event): void
     {

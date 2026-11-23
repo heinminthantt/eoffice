@@ -21,38 +21,51 @@ class PdfProcessingService
             throw new \RuntimeException('Original PDF not found');
         }
 
-        $originalBytes = $disk->get($diskPath);
+        // Work from the file on disk, never by loading the whole PDF into a
+        // string: FPDI imports pages straight from a file path, so peak
+        // memory is the output document plus one page at a time instead of
+        // original + downgraded + flattened copies (up to 3 x 50 MB).
+        $sourcePath = $disk->path($diskPath);
         $annotations = $review->annotations()->orderBy('page_number')->get();
 
+        $downgradedPath = null;
         try {
-            $content = self::flatten($originalBytes, $annotations);
-        } catch (\Throwable $e) {
-            Log::warning('PDF flattening failed, attempting qpdf downgrade', [
-                'review_id' => $review->id,
-                'error' => $e->getMessage(),
-            ]);
+            try {
+                $content = self::flatten($sourcePath, $annotations);
+            } catch (\Throwable $e) {
+                Log::warning('PDF flattening failed, attempting qpdf downgrade', [
+                    'review_id' => $review->id,
+                    'error' => $e->getMessage(),
+                ]);
 
-            $downgraded = self::tryQpdfDowngrade($originalBytes);
+                $downgradedPath = self::tryQpdfDowngrade($sourcePath);
 
-            if ($downgraded !== null) {
-                try {
-                    $content = self::flatten($downgraded, $annotations);
-                } catch (\Throwable $retryError) {
-                    Log::warning('PDF flattening failed after qpdf downgrade', [
-                        'review_id' => $review->id,
-                        'error' => $retryError->getMessage(),
-                    ]);
+                if ($downgradedPath !== null) {
+                    try {
+                        $content = self::flatten($downgradedPath, $annotations);
+                    } catch (\Throwable $retryError) {
+                        Log::warning('PDF flattening failed after qpdf downgrade', [
+                            'review_id' => $review->id,
+                            'error' => $retryError->getMessage(),
+                        ]);
+                        $content = null;
+                    }
+                } else {
                     $content = null;
                 }
-            } else {
-                $content = null;
             }
-        }
 
-        if ($content === null) {
-            // Graceful degradation: artifact remains the untouched original.
-            // Annotations are still persisted in the database layer.
-            $content = $originalBytes;
+            if ($content === null) {
+                // Graceful degradation: artifact remains the untouched original.
+                // Annotations are still persisted in the database layer.
+                // (Read into memory only here, at the point of storing, and
+                // only on the failure path.)
+                $content = (string) file_get_contents($sourcePath);
+            }
+        } finally {
+            if ($downgradedPath !== null) {
+                @unlink($downgradedPath);
+            }
         }
 
         return FileStorageService::storeReviewedPdf(
@@ -62,11 +75,13 @@ class PdfProcessingService
         );
     }
 
-    private static function flatten(string $originalBytes, $annotations): string
+    private static function flatten(string $sourcePath, $annotations): string
     {
         $pdf = new ReviewPdf('P', 'pt');
 
-        $pageCount = $pdf->setSourceFile(\setasign\Fpdi\PdfParser\StreamReader::createByString($originalBytes));
+        // File-based source: FPDI's parser reads pages on demand from disk
+        // instead of holding a full in-memory copy of the original.
+        $pageCount = $pdf->setSourceFile($sourcePath);
 
         $byPage = [];
         foreach ($annotations as $ann) {
@@ -176,9 +191,10 @@ class PdfProcessingService
     /**
      * FPDI's free parser cannot read PDF 1.5+ cross-reference/object streams.
      * If the system has qpdf available, rewrite the file without them so it
-     * becomes parseable. Returns null when qpdf is unavailable or fails.
+     * becomes parseable. File-in/file-out: returns the temp output path (the
+     * caller deletes it), or null when qpdf is unavailable or fails.
      */
-    private static function tryQpdfDowngrade(string $bytes): ?string
+    private static function tryQpdfDowngrade(string $sourcePath): ?string
     {
         $qpdf = trim((string) shell_exec('command -v qpdf 2>/dev/null'));
         if ($qpdf === '') {
@@ -190,43 +206,34 @@ class PdfProcessingService
             mkdir($tmpDir, 0770, true);
         }
 
-        $in = $tmpDir.'/'.uniqid('src_', true).'.pdf';
         $out = $tmpDir.'/'.uniqid('out_', true).'.pdf';
 
-        try {
-            file_put_contents($in, $bytes);
+        $cmd = [
+            escapeshellarg($qpdf),
+            '--object-streams=disable',
+            '--decrypt',
+            escapeshellarg($sourcePath),
+            escapeshellarg($out),
+        ];
 
-            $cmd = [
-                escapeshellarg($qpdf),
-                '--object-streams=disable',
-                '--decrypt',
-                escapeshellarg($in),
-                escapeshellarg($out),
-            ];
-
-            $process = proc_open(implode(' ', $cmd), [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-            if (!is_resource($process)) {
-                return null;
-            }
-
-            $stderr = stream_get_contents($pipes[2]);
-            fclose($pipes[1]);
-            fclose($pipes[2]);
-            $code = proc_close($process);
-
-            if ($code !== 0 || !file_exists($out)) {
-                Log::warning('qpdf downgrade failed', ['exit_code' => $code, 'stderr' => mb_substr((string) $stderr, 0, 300)]);
-
-                return null;
-            }
-
-            $result = file_get_contents($out);
-
-            return $result === false ? null : $result;
-        } finally {
-            @unlink($in);
-            @unlink($out);
+        $process = proc_open(implode(' ', $cmd), [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        if (!is_resource($process)) {
+            return null;
         }
+
+        $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $code = proc_close($process);
+
+        if ($code !== 0 || !file_exists($out)) {
+            Log::warning('qpdf downgrade failed', ['exit_code' => $code, 'stderr' => mb_substr((string) $stderr, 0, 300)]);
+            @unlink($out);
+
+            return null;
+        }
+
+        return $out;
     }
 
     public static function validatePdf(string $path): bool

@@ -48,6 +48,8 @@ Route::middleware(['auth'])->group(function () {
 
     // Documents (Uploader)
     Route::get('/documents', [DocumentController::class, 'index'])->name('documents.index');
+    // Must precede /documents/{document:public_id} or "meta" binds as an id.
+    Route::get('/documents/meta', [DocumentController::class, 'meta'])->name('documents.meta');
     Route::get('/documents/create', [DocumentController::class, 'create'])->name('documents.create');
     Route::post('/documents', [DocumentController::class, 'store'])->name('documents.store');
     Route::get('/documents/{document:public_id}', [DocumentController::class, 'show'])->name('documents.show');

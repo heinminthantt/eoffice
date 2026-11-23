@@ -54,10 +54,16 @@ class AdminRepository {
       if (isActive != null) 'is_active': isActive ? '1' : '0',
     });
     final props = DioClient.props(res);
-    // JSON paginator envelope {data:[...]} has no `users` key — normalize it
-    // so the users screen works identically over Inertia and JSON.
+    // Paginator envelopes ({data:[...]}, either top-level from the JSON
+    // branch or nested under `users` from the Inertia branch) have no plain
+    // `users` list — normalize both so the users screen works identically
+    // over Inertia and JSON. `departments` (with holder) now ships in both.
     if (props['users'] == null && props['data'] is List) {
       return {...props, 'users': props['data']};
+    }
+    final nested = props['users'];
+    if (nested is Map && nested['data'] is List) {
+      return {...props, 'users': nested['data']};
     }
     return props;
   }
