@@ -1,0 +1,541 @@
+{
+  "@@locale": "en",
+  "appTitle": "Secure Document Review",
+  "navHome": "Home",
+  "navDocuments": "Documents",
+  "navNew": "New",
+  "navAlerts": "Alerts",
+  "navInbox": "Inbox",
+  "navDashboard": "Dashboard",
+  "navShare": "Share",
+  "navUsers": "Users",
+  "@navUsers": {},
+  "roleUploader": "Uploader",
+  "roleAdmin": "Admin — reviews assigned departments",
+  "roleSystem": "System admin — accounts only",
+  "logoutT": "Log out",
+  "securityT": "Security",
+  "officialOnly": "OFFICIAL USE ONLY",
+  "internalOnly": "Secure Document Review · internal use only",
+  "brandDocs": "DOCS",
+  "brandSecureInternal": "SECURE · INTERNAL",
+  "clearSearchT": "Clear search",
+  "cancelB": "Cancel",
+  "saveB": "Save",
+  "backB": "Back",
+  "retryB": "Try again",
+  "loadFailT": "Something didn’t load",
+  "deleteB": "Delete",
+  "welcome": "Welcome back",
+  "signinSub": "Sign in to continue your work.",
+  "emailL": "Email",
+  "emailHint": "e.g. admin@sdr.local",
+  "passL": "Password",
+  "passHint": "Enter your password",
+  "signin": "Sign in",
+  "forgotQ": "Forgot password?",
+  "demoBox": "TRY A DEMO ACCOUNT",
+  "demoAdmin": "Admin demo",
+  "demoUploader": "Uploader demo",
+  "brandHead": "Secure Document Review",
+  "brandSub": "The official channel for submitting, reviewing, and returning government documents — every step tracked.",
+  "trust1": "Role-based access · full audit trail",
+  "trust2": "Annotations flattened into the official PDF",
+  "trust3": "Screenshot protection on sensitive screens",
+  "compactTag": "Government Document Management System",
+  "enterBoth": "Please enter your email and password.",
+  "noServer": "Cannot reach the server. Please check your connection and try again.",
+  "otpTitle": "Check your phone",
+  "otpSub": "Enter the 6-digit code sent by SMS. It expires in 10 minutes.",
+  "verifyBtn": "Verify & sign in",
+  "backResend": "Back to sign in (resends a fresh code)",
+  "code6err": "Enter the 6-digit code.",
+  "sessionExpired": "Session expired. Please sign in again.",
+  "forgotTitle": "Reset password",
+  "forgotSub1": "We’ll email you a 6-digit reset code.",
+  "forgotSub2": "Enter the code from your email plus a new password.",
+  "acctEmail": "Account email",
+  "sendCodeBtn": "Send code",
+  "resetBtn": "Reset password",
+  "backSignin": "Back to sign in",
+  "emailRequired": "Enter your account email.",
+  "resetDone": "Password reset. Please sign in.",
+  "secTitle": "Security",
+  "secSub": "Password and two-factor sign-in.",
+  "changePw": "Change password",
+  "curPw": "Current password",
+  "newPw": "New password (8+ chars)",
+  "confirmPw": "Confirm new password",
+  "pwChanged": "Password changed.",
+  "pwShort": "New password must be at least 8 characters.",
+  "pwMismatch": "Passwords do not match.",
+  "smsTitle": "SMS two-factor",
+  "onB": "ON",
+  "offB": "OFF",
+  "onDesc": "Signing in asks for an SMS code sent to {phone}.",
+  "@onDesc": {
+    "placeholders": {
+      "phone": {
+        "type": "String"
+      }
+    }
+  },
+  "onDescNoPhone": "Signing in asks for an SMS code.",
+  "offDesc": "Add an SMS code step after your password.",
+  "phoneHint": "Phone (+959…)",
+  "phoneBad": "Enter your phone number in +959… format.",
+  "codeSent": "Code sent by SMS. Enter it below.",
+  "codeHint": "6-digit code",
+  "confirmEnable": "Confirm & enable",
+  "turnOff": "Turn off 2FA",
+  "disableHint": "Confirm with your password",
+  "enabledOk": "Two-factor authentication is on.",
+  "disabledOk": "Two-factor authentication is off.",
+  "greetMorning": "Good morning",
+  "greetAfternoon": "Good afternoon",
+  "greetEvening": "Good evening",
+  "todaySub": "here is where your documents stand.",
+  "draftsCard": "Drafts to finish",
+  "reviewerCard": "With the reviewer",
+  "reviewedCard": "Reviewed & returned",
+  "recentDocs": "Recent documents",
+  "viewAll": "View all",
+  "noDocs": "No documents yet",
+  "noDocsSub": "Upload your first PDF and it will appear here.",
+  "uploadDoc": "Upload a document",
+  "uploadCta": "Upload a new document",
+  "uploadCtaSub": "PDF up to 50 MB — takes about a minute",
+  "unreadN": "You have {count} unread notification{count, plural, =1{} other{s}}.",
+  "@unreadN": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "compact"
+      }
+    }
+  },
+  "reviewsFirst": "Reviews and returns show up here first.",
+  "openB": "Open",
+  "inboxT": "Inbox",
+  "docsWaiting": "{count, plural, =0{Documents waiting for review appear here.} =1{1 document waiting.} other{{count} documents waiting.}}",
+  "@docsWaiting": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "caughtUp": "All caught up",
+  "noMatch": "Nothing matches these filters. New submissions will land here.",
+  "needAction": "Needs action",
+  "archive": "Archive",
+  "allCats": "All",
+  "allDepts": "All departments",
+  "markAll": "Mark all read",
+  "searchDocs": "Search ID, title, department…",
+  "idH": "ID",
+  "summaryH": "SUMMARY",
+  "deptH": "DEPARTMENT",
+  "stateH": "STATE",
+  "submittedH": "SUBMITTED",
+  "noIssues": "No issues match. New submissions land here.",
+  "reviewB": "Review",
+  "viewB": "View",
+  "trashAskT": "Move to trash?",
+  "trashAskM": "“{title}” will be removed from the inbox and moved to Trash. It can be restored from the Documents page.",
+  "@trashAskM": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "trashB": "Move to trash",
+  "openArrow": "Open →",
+  "usersT": "Users & Access",
+  "accountsSub": "Accounts and department assignments.",
+  "accountsN": "{count} account{count, plural, =1{} other{s}}.",
+  "@accountsN": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "createAcc": "Create account",
+  "fullName": "Full name",
+  "tempPw": "Temporary password (8+ chars)",
+  "roleUp": "Uploader — sends to their admin",
+  "homeDept": "Home department",
+  "managesDepts": "Manages departments",
+  "createdOk": "Account created.",
+  "assignT": "DEPARTMENT ASSIGNMENTS",
+  "assignSub": "Saving replaces the admin’s set at once — removed departments become inaccessible immediately.",
+  "savingB": "Saving…",
+  "noAdmins": "No admin accounts yet.",
+  "allAccs": "ALL ACCOUNTS",
+  "noDepts": "No departments",
+  "noDept": "No department",
+  "activateB": "Activate",
+  "deactivateB": "Deactivate",
+  "activatedM": "{name} activated.",
+  "@activatedM": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "deactivatedM": "{name} deactivated.",
+  "@deactivatedM": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "assignedOk": "Departments updated for {name}.",
+  "@assignedOk": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pickHome": "Pick a home department for the uploader.",
+  "credsRequired": "Name, valid email and 8+ char password required.",
+  "shareT": "Share with departments",
+  "shareSub": "FYI broadcast to your departments — read-only, skips the review queue.",
+  "titleL": "Title",
+  "titleHint": "What is this about?",
+  "catL": "Category",
+  "deptsL": "Departments",
+  "selectAll": "Select all",
+  "clearAllB": "Clear all",
+  "pdfL": "PDF file",
+  "pdfPick": "Choose PDF file… (up to 50 MB)",
+  "shareB": "Share",
+  "shareN": "Share with {count}.",
+  "@shareN": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "backInbox": "Back to inbox",
+  "sharedOk": "Shared with the selected departments.",
+  "errTitle": "Title is required.",
+  "errCat": "Pick a category.",
+  "errDepts": "Tick at least one department.",
+  "errPdf": "Attach a PDF file.",
+  "errBig": "PDF exceeds 50 MB limit",
+  "errHeader": "Invalid PDF file header",
+  "myDocs": "My Documents",
+  "allDocs": "All Documents",
+  "docsSub": "Find, open, and track every document.",
+  "newB": "New",
+  "tabDrafts": "Drafts",
+  "tabSubmitted": "Submitted",
+  "tabReview": "Under review",
+  "tabReviewed": "Reviewed",
+  "tabTrash": "Trash",
+  "searchHint": "Search title or document number…",
+  "catF": "Category",
+  "deptF": "Department",
+  "resetF": "Reset filters",
+  "foundN": "{count} document{count, plural, =1{} other{s}} found",
+  "@foundN": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "trashEmptyT": "Trash is empty",
+  "trashEmptyS": "Deleted documents will appear here.",
+  "noneFoundT": "No documents found",
+  "noneFoundS": "Try a different search or clear the filters.",
+  "clearF": "Clear filters",
+  "inTrashV": "In trash",
+  "restoreB": "Restore",
+  "restoreT": "Restore document?",
+  "restoreM": "“{title}” will be moved back to your documents with its previous status.",
+  "@restoreM": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteT": "Delete permanently?",
+  "deleteM": "“{title}” and all of its files will be destroyed. This cannot be undone.",
+  "@deleteM": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteForever": "Delete forever",
+  "titleH": "TITLE",
+  "updatedH": "UPDATED",
+  "newDocT": "New Document",
+  "newDocS": "Fill in the details and attach your PDF.",
+  "docTitleL": "Document Title",
+  "docTitleHint": "Enter document title",
+  "goesTo": "Goes to {dept} — your admin reviews it there.",
+  "@goesTo": {
+    "placeholders": {
+      "dept": {
+        "type": "String"
+      }
+    }
+  },
+  "goesToUnknown": "Goes to your department — your admin reviews it there.",
+  "saveDraftB": "Save Draft",
+  "savedDraftM": "Document saved as draft",
+  "titleReq": "Document Title is required",
+  "catReq": "Please select a category",
+  "pdfReq": "Please attach a PDF file",
+  "pdfBig": "PDF exceeds 50 MB",
+  "pdfBad": "Invalid PDF",
+  "editDraftT": "Edit draft",
+  "replacePdf": "Replace PDF",
+  "optionalT": "(optional)",
+  "currentFile": "Current file: {name}",
+  "@currentFile": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "changesSavedM": "Changes saved",
+  "titleRequired": "Document title is required",
+  "detailDept": "DEPARTMENT",
+  "noVersions": "No versions recorded.",
+  "viewOriginal": "View Original PDF",
+  "viewReviewed": "View Reviewed PDF",
+  "submitReview": "Submit for Review",
+  "submittedReview": "Submitted for review",
+  "uploadNewVersion": "Upload New Version",
+  "newVersionDone": "New version uploaded",
+  "saveChangesB": "Save changes",
+  "annotateFirst": "Draw at least one annotation before saving",
+  "reviewSaved": "Review saved — PDF will be flattened server-side",
+  "loadingDoc": "Loading document…",
+  "noDoc": "No document loaded",
+  "notifT": "Notifications",
+  "notifSub": "Reviews, returns, and updates.",
+  "markAllReadB": "Mark all read",
+  "noNotifT": "No notifications",
+  "noNotifSub": "You’re all caught up. New activity will appear here.",
+  "manageDeptsT": "Manage Departments",
+  "addDept": "Add department",
+  "nameL": "Name",
+  "codeL": "Code",
+  "orderL": "Order",
+  "addB": "Add",
+  "editB": "Edit",
+  "activeT": "Active",
+  "inactiveT": "Inactive",
+  "editDeptT": "Edit department",
+  "deleteDeptT": "Delete department?",
+  "deleteDeptM": "“{name}” will be permanently removed. Departments used by documents or users cannot be deleted — deactivate them instead.",
+  "@deleteDeptM": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "createdM": "Department created successfully.",
+  "updatedM": "Department updated successfully.",
+  "deletedM": "Department deleted.",
+  "noDeptsFound": "No departments found.",
+  "manageCatsT": "Manage Categories",
+  "addCat": "Add category",
+  "editCatT": "Edit category",
+  "deleteCatT": "Delete category?",
+  "deleteCatM": "“{name}” will be permanently removed.",
+  "@deleteCatM": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "noCatsFound": "No categories found.",
+  "adminDashT": "Dashboard",
+  "needsActionC": "Needs action",
+  "archiveC": "Archive",
+  "totalDocs": "Total documents",
+  "openInbox": "Open Inbox",
+  "sessionTimeout": "Session timed out (15m idle)",
+  "blockedDev": "This device is not allowed (root/jailbreak detected).",
+  "langName": "English",
+  "switchLang": "Switch to Burmese",
+  "stateDraft": "Draft",
+  "stateSubmitted": "Submitted",
+  "stateReview": "Under review",
+  "stateReviewed": "Reviewed",
+  "stateTrash": "Trash",
+  "newTag": "NEW",
+  "pageOf": "Page {page} of {last} · {total} total",
+  "@pageOf": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "last": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "prevB": "← Prev",
+  "nextB": "Next →",
+  "markAllReadN": "Mark all read ({count})",
+  "@markAllReadN": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "needActionN": "Needs action ({count})",
+  "@needActionN": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "archiveN": "Archive ({count})",
+  "@archiveN": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "allCatsN": "All categories ({count})",
+  "@allCatsN": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "allDeptsN": "All departments ({count})",
+  "@allDeptsN": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "uploadB": "Upload",
+  "catT": "Categories",
+  "deptT": "Departments",
+  "metaCategory": "CATEGORY",
+  "metaUploader": "UPLOADER",
+  "metaVersion": "VERSION",
+  "versionHistory": "Version History",
+  "vhVersion": "Version",
+  "vhFile": "Filename",
+  "vhSize": "Size",
+  "vhUploaded": "Uploaded",
+  "vhStatus": "Status",
+  "choosePdf": "Choose PDF file…",
+  "docNotFound": "Document not found",
+  "trashDetailM": "“{title}” will be moved to the Trash tab. It can be restored later.",
+  "@trashDetailM": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "catCreatedM": "Category created successfully.",
+  "catUpdatedM": "Category updated successfully.",
+  "catDeletedM": "Category deleted.",
+  "dashTitle": "Administrator Dashboard",
+  "dashSub": "System overview and quick actions.",
+  "statTotal": "Total documents",
+  "statPending": "Pending review",
+  "statReviewed": "Reviewed",
+  "statUnread": "Unread alerts",
+  "viewReadOnly": "Read only",
+  "viewReviewedRO": "Reviewed — read only",
+  "unsavedNotes": "Unsaved annotations",
+  "saveReviewB": "Save Review",
+  "reviewedPdfB": "Reviewed PDF",
+  "pdfB": "PDF",
+  "prevPageT": "Previous page",
+  "nextPageT": "Next page",
+  "toolPan": "Pan / scroll",
+  "toolPen": "Pen — tap again for colors",
+  "toolHigh": "Highlighter — tap again for colors",
+  "toolLine": "Straight line — tap again for colors",
+  "toolEraser": "Eraser",
+  "toolUndo": "Undo",
+  "toolRedo": "Redo",
+  "zoomOutT": "Zoom out",
+  "zoomInT": "Zoom in",
+  "markReadB": "Mark read",
+  "addDeptH": "ADD DEPARTMENT",
+  "addCatH": "ADD CATEGORY",
+  "resetZoomT": "Reset zoom to 100%",
+  "fullscrT": "Fullscreen",
+  "exitFullscrT": "Exit fullscreen",
+  "colorHdr": "COLOR",
+  "widthHdr": "WIDTH",
+  "strokeHdr": "STROKE SIZE",
+  "colorRed": "Red",
+  "colorBlack": "Black",
+  "colorBlue": "Blue",
+  "colorGreen": "Green",
+  "colorYellow": "Yellow",
+  "takeoverT": "Move departments?",
+  "takeoverM": "These are held by other admins. Moving reassigns them to {name} in one go:",
+  "@takeoverM": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "takeoverB": "Move them",
+  "heldBy": "held by {name}",
+  "@heldBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "editAccT": "Edit account",
+  "phoneOpt": "Phone (optional, +959…)",
+  "newPwOpt": "New password (optional, 8+ chars)",
+  "manageWho": "Choose admin to manage",
+  "allAdmins": "All admins",
+  "assignAfterCreate": "Starts with no departments — assign them on this admin’s card below after creating.",
+  "selectDepts": "Select departments",
+  "searchDepts": "Search departments…",
+  "doneB": "Done",
+  "selectedN": "{count} selected",
+  "@selectedN": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "actionH": "ACTIONS",
+  "manageCatsSub": "Organize how documents are classified.",
+  "manageDeptsSub": "Departments that review incoming documents."
+}

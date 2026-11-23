@@ -1,0 +1,18 @@
+# Production reverse proxy. Listens ONLY on the WireGuard address.
+# Flutter prod: https://docs.internal (add "10.50.0.1 docs.internal" on clients)
+# or https://10.50.0.1 directly. No public port — firewall allows 443 only on wg0.
+{
+	auto_https off
+}
+
+https://docs.internal, https://10.50.0.1 {
+	tls internal
+	reverse_proxy app:80 {
+		header_up X-Forwarded-Proto https
+		header_up X-Forwarded-Host {host}
+	}
+	log {
+		output stdout
+		format json
+	}
+}

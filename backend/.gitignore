@@ -1,0 +1,139 @@
+# Laravel
+/node_modules
+/public/build
+/public/hot
+/public/storage
+/storage/*.key
+/storage/pail
+/vendor
+.env
+.env.backup
+.env.production
+.env.docker
+.env.prod
+.env.staging
+.phpunit.result.cache
+Homestead.json
+Homestead.yaml
+auth.json
+npm-debug.log
+yarn-error.log
+yarn-debug.log
+pnpm-debug.log
+/.fleet
+/.idea
+/.vscode
+/.zed
+
+# Laravel storage & cache - inner .gitignore files handle framework caches
+# Keep directory structure but ignore generated content (see storage/*/.gitignore)
+# These are also covered by inner storage/.gitignore files but kept explicit for security
+/storage/app/private
+/storage/app/quarantine
+/storage/framework/cache/data/*
+/storage/framework/sessions/*
+/storage/framework/views/*
+/storage/logs/*
+/bootstrap/cache/*
+
+# Database
+/database/database.sqlite
+/database/*.sqlite
+/database/*.sqlite-journal
+
+# Vite / Frontend build artifacts
+/dist
+/build
+/public/build
+.vue_cache
+
+# TypeScript / Vue
+*.tsbuildinfo
+.nuxt
+.output
+.cache
+
+# Testing & coverage
+/coverage
+/coverage.xml
+.phpunit.cache
+.phpunit.result.cache
+/.phpunit.cache
+/coverage-html
+/clover.xml
+/junit.xml
+
+# Code style & linters
+/.php-cs-fixer.cache
+.php_cs.cache
+.php_cs-fixer.cache
+
+# Environment & secrets
+.env.local
+.env.testing.local
+*.key
+*.pem
+*.p12
+*.pfx
+
+# OS files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# IDE & editors
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*.swo
+*~
+*.sublime-project
+*.sublime-workspace
+.project
+.classpath
+.c9/
+*.launch
+.settings/
+*.sublime*
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+storage/logs/*.log
+storage/logs/laravel.log
+
+# Keep whitelisted .gitignore files even when parent dirs are ignored (must be after Logs section)
+!storage/logs/.gitignore
+!storage/app/.gitignore
+!storage/app/public/.gitignore
+!storage/framework/cache/.gitignore
+!storage/framework/cache/data/.gitignore
+!storage/framework/sessions/.gitignore
+!storage/framework/testing/.gitignore
+!storage/framework/views/.gitignore
+!bootstrap/cache/.gitignore
+
+# Dependency directories
+jspm_packages/
+bower_components/
+
+# Optional: Docker overrides (keeps base compose, ignores local overrides)
+/docker-compose.override.yml
+
+# Temporary & misc
+.tmp/
+temp/
+tmp/
+*.tmp
+*.temp
+.phpintel/
+.windsurf/

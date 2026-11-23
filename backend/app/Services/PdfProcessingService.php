@@ -1,0 +1,265 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\DocumentReview;
+use App\Services\Pdf\ReviewPdf;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+
+class PdfProcessingService
+{
+    private const HIGHLIGHTER_ALPHA = 0.62;
+
+    public static function generateReviewedPdf(DocumentReview $review): array
+    {
+        $version = $review->documentVersion;
+        $disk = Storage::disk('local');
+        $diskPath = $version->storage_path;
+
+        if (!$disk->exists($diskPath)) {
+            throw new \RuntimeException('Original PDF not found');
+        }
+
+        $originalBytes = $disk->get($diskPath);
+        $annotations = $review->annotations()->orderBy('page_number')->get();
+
+        try {
+            $content = self::flatten($originalBytes, $annotations);
+        } catch (\Throwable $e) {
+            Log::warning('PDF flattening failed, attempting qpdf downgrade', [
+                'review_id' => $review->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            $downgraded = self::tryQpdfDowngrade($originalBytes);
+
+            if ($downgraded !== null) {
+                try {
+                    $content = self::flatten($downgraded, $annotations);
+                } catch (\Throwable $retryError) {
+                    Log::warning('PDF flattening failed after qpdf downgrade', [
+                        'review_id' => $review->id,
+                        'error' => $retryError->getMessage(),
+                    ]);
+                    $content = null;
+                }
+            } else {
+                $content = null;
+            }
+        }
+
+        if ($content === null) {
+            // Graceful degradation: artifact remains the untouched original.
+            // Annotations are still persisted in the database layer.
+            $content = $originalBytes;
+        }
+
+        return FileStorageService::storeReviewedPdf(
+            $content,
+            $review->document_id,
+            $review->document_version_id
+        );
+    }
+
+    private static function flatten(string $originalBytes, $annotations): string
+    {
+        $pdf = new ReviewPdf('P', 'pt');
+
+        $pageCount = $pdf->setSourceFile(\setasign\Fpdi\PdfParser\StreamReader::createByString($originalBytes));
+
+        $byPage = [];
+        foreach ($annotations as $ann) {
+            if ($ann->annotation_type === 'eraser') {
+                continue;
+            }
+            $byPage[(int) $ann->page_number][] = $ann;
+        }
+
+        for ($i = 1; $i <= $pageCount; $i++) {
+            $templateId = $pdf->importPage($i);
+            $size = $pdf->getTemplateSize($templateId);
+
+            $orientation = $size['width'] > $size['height'] ? 'L' : 'P';
+            $pdf->AddPage($orientation, [$size['width'], $size['height']]);
+            $pdf->useTemplate($templateId);
+
+            // Highlighters render under pens so pen ink stays fully opaque.
+            $pageAnnotations = $byPage[$i] ?? [];
+            foreach ($pageAnnotations as $ann) {
+                if ($ann->annotation_type === 'highlighter') {
+                    self::drawAnnotation($pdf, $ann, (float) $size['height']);
+                }
+            }
+            foreach ($pageAnnotations as $ann) {
+                if ($ann->annotation_type !== 'highlighter') {
+                    self::drawAnnotation($pdf, $ann, (float) $size['height']);
+                }
+            }
+        }
+
+        return $pdf->Output('S');
+    }
+
+    private static function drawAnnotation(ReviewPdf $pdf, $ann, float $pageHeightPt): void
+    {
+        $points = is_array($ann->stroke_points) ? $ann->stroke_points : json_decode((string) $ann->stroke_points, true);
+        if (!is_array($points) || count($points) === 0) {
+            return;
+        }
+
+        [$r, $g, $b] = self::colorToRgb((string) $ann->color);
+
+        $width = max(0.5, (float) $ann->thickness);
+
+        // Raw PDF operators use the bottom-left origin: flip Y once here.
+        // All drawing below goes through raw ops (never FPDF's Line(), which
+        // applies its own flip against page height).
+        $flipped = [];
+        foreach ($points as $p) {
+            if (is_array($p) && array_key_exists('x', $p) && array_key_exists('y', $p)) {
+                $flipped[] = [(float) $p['x'], $pageHeightPt - (float) $p['y']];
+            } elseif (is_array($p) && count($p) >= 2) {
+                $flipped[] = [(float) $p[0], $pageHeightPt - (float) $p[1]];
+            }
+        }
+
+        if (count($flipped) === 0) {
+            return;
+        }
+
+        $isHighlighter = $ann->annotation_type === 'highlighter';
+
+        $pdf->_out('q');
+        if ($isHighlighter) {
+            $pdf->setAlpha(self::HIGHLIGHTER_ALPHA, 'Multiply');
+        }
+        $pdf->inkStyle($r / 255, $g / 255, $b / 255, $width);
+
+        if (!$isHighlighter && count($flipped) === 1) {
+            [$x, $y] = $flipped[0];
+            $pdf->filledCircle($x, $y, $width / 2);
+        } else {
+            // Round end caps so split strokes keep clean eraser edges.
+            if (!$isHighlighter) {
+                [$fx, $fy] = $flipped[0];
+                [$lx, $ly] = $flipped[count($flipped) - 1];
+                $pdf->filledCircle($fx, $fy, $width / 2);
+                $pdf->filledCircle($lx, $ly, $width / 2);
+            }
+            $pdf->strokeSmoothed($flipped);
+        }
+
+        if ($isHighlighter) {
+            $pdf->setAlpha(1.0);
+        }
+        $pdf->_out('Q');
+    }
+
+    private static function colorToRgb(string $color): array
+    {
+        $hex = ltrim(trim($color), '#');
+        if (preg_match('/^([0-9a-f]{3})$/i', $hex)) {
+            $hex = $hex[0].$hex[0].$hex[1].$hex[1].$hex[2].$hex[2];
+        }
+        if (!preg_match('/^([0-9a-f]{6})$/i', $hex)) {
+            return [17, 24, 39];
+        }
+
+        return [
+            hexdec(substr($hex, 0, 2)),
+            hexdec(substr($hex, 2, 2)),
+            hexdec(substr($hex, 4, 2)),
+        ];
+    }
+
+    /**
+     * FPDI's free parser cannot read PDF 1.5+ cross-reference/object streams.
+     * If the system has qpdf available, rewrite the file without them so it
+     * becomes parseable. Returns null when qpdf is unavailable or fails.
+     */
+    private static function tryQpdfDowngrade(string $bytes): ?string
+    {
+        $qpdf = trim((string) shell_exec('command -v qpdf 2>/dev/null'));
+        if ($qpdf === '') {
+            return null;
+        }
+
+        $tmpDir = storage_path('app/private/tmp');
+        if (!is_dir($tmpDir)) {
+            mkdir($tmpDir, 0770, true);
+        }
+
+        $in = $tmpDir.'/'.uniqid('src_', true).'.pdf';
+        $out = $tmpDir.'/'.uniqid('out_', true).'.pdf';
+
+        try {
+            file_put_contents($in, $bytes);
+
+            $cmd = [
+                escapeshellarg($qpdf),
+                '--object-streams=disable',
+                '--decrypt',
+                escapeshellarg($in),
+                escapeshellarg($out),
+            ];
+
+            $process = proc_open(implode(' ', $cmd), [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+            if (!is_resource($process)) {
+                return null;
+            }
+
+            $stderr = stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            $code = proc_close($process);
+
+            if ($code !== 0 || !file_exists($out)) {
+                Log::warning('qpdf downgrade failed', ['exit_code' => $code, 'stderr' => mb_substr((string) $stderr, 0, 300)]);
+
+                return null;
+            }
+
+            $result = file_get_contents($out);
+
+            return $result === false ? null : $result;
+        } finally {
+            @unlink($in);
+            @unlink($out);
+        }
+    }
+
+    public static function validatePdf(string $path): bool
+    {
+        if (!is_file($path) || filesize($path) > 50 * 1024 * 1024) {
+            return false;
+        }
+        $handle = fopen($path, 'rb');
+        if (!$handle) {
+            return false;
+        }
+
+        $header = fread($handle, 5);
+        if ($header !== '%PDF-') {
+            fclose($handle);
+            return false;
+        }
+        // Trailer check rejects truncated / non-PDF uploads masquerading by header.
+        $size = fstat($handle)['size'] ?? 0;
+        if ($size <= 1024) {
+            rewind($handle);
+            $tail = stream_get_contents($handle);
+        } else {
+            fseek($handle, -1024, SEEK_END);
+            $tail = stream_get_contents($handle);
+        }
+        fclose($handle);
+
+        return str_contains((string) $tail, '%%EOF');
+    }
+
+    public static function calculateHash(string $path): string
+    {
+        return hash_file('sha256', $path);
+    }
+}

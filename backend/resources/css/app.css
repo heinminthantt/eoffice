@@ -1,0 +1,130 @@
+@import 'tailwindcss';
+
+@theme {
+    --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+    --color-gov-50: #f8f9fa;
+    --color-gov-100: #e9ecef;
+    --color-gov-200: #dee2e6;
+    --color-gov-300: #ced4da;
+    --color-gov-400: #adb5bd;
+    --color-gov-500: #6c757d;
+    --color-gov-600: #495057;
+    --color-gov-700: #343a40;
+    --color-gov-800: #212529;
+    --color-gov-900: #1a1d20;
+    --color-primary-50: #eff6ff;
+    --color-primary-100: #dbeafe;
+    --color-primary-500: #3b82f6;
+    --color-primary-600: #2563eb;
+    --color-primary-700: #1d4ed8;
+}
+
+body {
+    @apply bg-gov-50 text-gov-800 antialiased;
+    font-family: var(--font-sans);
+}
+
+/* Government-style table */
+.gov-table {
+    @apply w-full border-collapse border border-gov-300;
+}
+
+.gov-table th {
+    @apply bg-gov-100 text-left px-4 py-2 text-sm font-semibold text-gov-700 border-b border-gov-300;
+}
+
+.gov-table td {
+    @apply px-4 py-3 text-sm text-gov-700 border-b border-gov-200;
+}
+
+.gov-table tr:hover {
+    @apply bg-gov-50;
+}
+
+/* Status badges */
+.status-badge {
+    @apply inline-flex items-center px-2.5 py-0.5 rounded text-xs font-medium;
+}
+
+.status-draft { @apply bg-gov-200 text-gov-700; }
+.status-submitted { @apply bg-primary-100 text-primary-700; }
+.status-under-review { @apply bg-amber-100 text-amber-700; }
+.status-reviewed { @apply bg-emerald-100 text-emerald-700; }
+
+/* Touch-friendly buttons */
+.btn {
+    @apply inline-flex items-center justify-center px-4 py-2.5 text-sm font-medium rounded transition-colors;
+}
+
+.btn-primary {
+    @apply bg-primary-600 text-white hover:bg-primary-700;
+}
+
+.btn-secondary {
+    @apply bg-gov-200 text-gov-700 hover:bg-gov-300;
+}
+
+.btn-danger {
+    @apply bg-red-600 text-white hover:bg-red-700;
+}
+
+/* PDF Viewer */
+.pdf-container {
+    @apply relative w-full h-full overflow-auto bg-gov-200;
+}
+
+.annotation-layer {
+    @apply absolute top-0 left-0 pointer-events-none;
+}
+
+.annotation-layer.active {
+    pointer-events: auto;
+}
+
+/* Tablet optimizations */
+@media (pointer: coarse) {
+    .btn {
+        @apply px-6 py-3 text-base;
+    }
+
+    .gov-table td,
+    .gov-table th {
+        @apply px-4 py-4;
+    }
+}
+
+/* Accessibility: always show a clear keyboard focus ring */
+:focus-visible {
+    outline: 2px solid var(--color-primary-600);
+    outline-offset: 2px;
+}
+
+/* Respect users who prefer reduced motion */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+/* Elderly-friendly text scaling (applied to <html>) */
+html.text-size-lg { font-size: 112.5%; }
+html.text-size-xl { font-size: 125%; }
+
+/* Shared card surface */
+.card {
+    @apply bg-white border border-gov-200 rounded-lg shadow-sm;
+}
+
+.section-label {
+    @apply text-[11px] font-semibold uppercase tracking-wider text-gov-400;
+}
+
+/* Primary action gets a subtle lift */
+.btn-primary {
+    @apply shadow-sm hover:shadow active:translate-y-px;
+}

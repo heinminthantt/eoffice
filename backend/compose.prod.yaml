@@ -1,0 +1,82 @@
+# Production overlay. Use with: docker compose -f compose.yaml -f compose.prod.yaml --env-file .env.prod up -d
+# Dev compose.yaml stays untouched. This file REMOVES published ports and adds TLS termination.
+services:
+  app:
+    ports: !reset []
+    env_file: .env.prod
+    environment:
+      MIGRATE_ON_BOOT: "true"
+      SEED_ON_BOOT: "false"
+    volumes:
+      - app-storage:/var/www/html/storage/app/private
+      - quarantine:/var/www/html/storage/app/quarantine
+    networks:
+      - internal
+      - proxy
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    env_file: .env.prod
+    environment:
+      MIGRATE_ON_BOOT: "false"
+    volumes:
+      - app-storage:/var/www/html/storage/app/private
+      - quarantine:/var/www/html/storage/app/quarantine
+    networks:
+      - internal
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  postgres:
+    env_file: .env.prod
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:?DB_DATABASE required}
+      POSTGRES_USER: ${DB_USERNAME:?DB_USERNAME required}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD required}
+    networks:
+      - internal
+
+  redis:
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:?REDIS_PASSWORD required}
+    networks:
+      - internal
+
+  clamav:
+    networks:
+      - internal
+
+  # TLS termination, reachable only via WireGuard IP (see deploy docs).
+  # Port bound to wg0 address only — nothing on 0.0.0.0, nothing public.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "10.50.0.1:443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - proxy
+    command: caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+    depends_on:
+      - app
+
+volumes:
+  caddy-data:
+  caddy-config:
+  quarantine:
+
+networks:
+  internal:
+    driver: bridge
+    internal: true
+  proxy:
+    driver: bridge

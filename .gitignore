@@ -1,0 +1,6 @@
+# OS / editor noise (per-project ignores live in backend/ and client/)
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
