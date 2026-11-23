@@ -264,8 +264,6 @@ class _SecureDocAppState extends ConsumerState<SecureDocApp> {
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(textScaleProvider);
-    final textScaleFactor = ref.read(textScaleProvider.notifier).factor;
     final localeCode = ref.watch(localeProvider);
     final themeMode = ref.watch(themeModeProvider);
 
@@ -281,12 +279,7 @@ class _SecureDocAppState extends ConsumerState<SecureDocApp> {
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       routerConfig: _router,
-      builder: (ctx, child) => MediaQuery(
-        data: MediaQuery.of(ctx).copyWith(
-          textScaler: TextScaler.linear(textScaleFactor),
-        ),
-        child: SecureScreenWrapper(config: widget.config, onIdleTimeout: _onIdle, child: child!),
-      ),
+      builder: (ctx, child) => SecureScreenWrapper(config: widget.config, onIdleTimeout: _onIdle, child: child!),
     );
   }
 }

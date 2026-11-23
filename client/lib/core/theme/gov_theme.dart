@@ -1,6 +1,5 @@
 import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../l10n/app_localizations.dart';
 
@@ -344,39 +343,6 @@ List<Map<String, dynamic>> govMetaList(dynamic v) {
   }
   return [];
 }
-
-/// Text scaling for accessibility: normal (1.0), lg (1.125), xl (1.25)
-enum TextScaleLevel { normal, lg, xl }
-
-class TextScaleNotifier extends Notifier<TextScaleLevel> {
-  @override
-  TextScaleLevel build() => TextScaleLevel.normal;
-
-  void cycle() {
-    state = switch (state) {
-      TextScaleLevel.normal => TextScaleLevel.lg,
-      TextScaleLevel.lg => TextScaleLevel.xl,
-      TextScaleLevel.xl => TextScaleLevel.normal,
-    };
-  }
-
-  void setLevel(TextScaleLevel level) => state = level;
-
-  double get factor => switch (state) {
-        TextScaleLevel.normal => 1.0,
-        TextScaleLevel.lg => 1.125,
-        TextScaleLevel.xl => 1.25,
-      };
-
-  String get label => switch (state) {
-        TextScaleLevel.normal => 'A',
-        TextScaleLevel.lg => 'A+',
-        TextScaleLevel.xl => 'A++',
-      };
-}
-
-final textScaleProvider =
-    NotifierProvider<TextScaleNotifier, TextScaleLevel>(TextScaleNotifier.new);
 
 /// Dense YouTrack-ish type ramp. Myanmar glyphs fall back to system
 /// fonts via MiSansMyanmar (bundled, offline).

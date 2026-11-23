@@ -135,7 +135,6 @@ class _AuthenticatedLayoutState extends ConsumerState<AuthenticatedLayout> {
     // (2 -> 0) instead of decrementing (2 -> 1).
     final unreadAsync = ref.watch(unreadCountProvider);
     final unreadCount = unreadAsync.valueOrNull ?? unreadAsync.unwrapPrevious().valueOrNull ?? 0;
-    final textScale = ref.watch(textScaleProvider.notifier);
     final activeIdx = _activeIndex(targets);
 
     return LayoutBuilder(
@@ -145,7 +144,7 @@ class _AuthenticatedLayoutState extends ConsumerState<AuthenticatedLayout> {
 
         switch (form) {
           case GovFormFactor.compact:
-            return _phoneScaffold(targets, activeIdx, unreadCount, textScale, go);
+            return _phoneScaffold(targets, activeIdx, unreadCount, go);
           case GovFormFactor.medium:
             // Tablets + small windows: slim rail saves ~170px vs sidebar,
             // labels stay visible so non-tech users aren't guessing icons.
@@ -174,8 +173,6 @@ class _AuthenticatedLayoutState extends ConsumerState<AuthenticatedLayout> {
                     targets: targets,
                     activeIdx: activeIdx,
                     unreadCount: unreadCount,
-                    textScaleLabel: textScale.label,
-                    onCycleText: textScale.cycle,
                     onTap: (t) => context.go(t.path),
                   ),
                   Expanded(
@@ -198,7 +195,6 @@ class _AuthenticatedLayoutState extends ConsumerState<AuthenticatedLayout> {
     List<_NavTarget> targets,
     int activeIdx,
     int unreadCount,
-    TextScaleNotifier textScale,
     ValueChanged<int> go,
   ) {
     final t = context.gov;
@@ -211,7 +207,6 @@ class _AuthenticatedLayoutState extends ConsumerState<AuthenticatedLayout> {
         actions: [
           const LangToggle(compact: true),
           const ThemeToggle(compact: true),
-          _TextSizeChip(label: textScale.label, onTap: textScale.cycle, light: false),
           IconButton(icon: Icon(Icons.lock_outline_rounded, size: 20, color: t.ink3), tooltip: l10n.securityT, onPressed: _security),
           IconButton(icon: Icon(Icons.logout_rounded, size: 20, color: t.ink3), tooltip: l10n.logoutT, onPressed: _logout),
           const SizedBox(width: 4),
@@ -341,37 +336,6 @@ class _GovRail extends StatelessWidget {
   }
 }
 
-class _TextSizeChip extends StatelessWidget {
-  final String label;
-  final VoidCallback onTap;
-  final bool light;
-  const _TextSizeChip({required this.label, required this.onTap, required this.light});
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.gov;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(6),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-        decoration: BoxDecoration(
-          border: Border.all(color: light ? Colors.white.withValues(alpha: 0.25) : t.border),
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.format_size_rounded, size: 14, color: light ? Colors.white70 : t.ink3),
-            const SizedBox(width: 4),
-            Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: light ? Colors.white : t.ink2)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _TopBar extends StatelessWidget {
   final String userName;
   final String initials;
@@ -449,11 +413,9 @@ class _Sidebar extends StatelessWidget {
   final List<_NavTarget> targets;
   final int activeIdx;
   final int unreadCount;
-  final String textScaleLabel;
-  final VoidCallback onCycleText;
   final ValueChanged<_NavTarget> onTap;
 
-  const _Sidebar({required this.targets, required this.activeIdx, required this.unreadCount, required this.textScaleLabel, required this.onCycleText, required this.onTap});
+  const _Sidebar({required this.targets, required this.activeIdx, required this.unreadCount, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -527,8 +489,6 @@ class _Sidebar extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _TextSizeChip(label: 'Text size · $textScaleLabel', onTap: onCycleText, light: false),
-                  const SizedBox(height: 8),
                   const ThemeToggle(),
                   const SizedBox(height: 8),
                   const LangToggle(),
