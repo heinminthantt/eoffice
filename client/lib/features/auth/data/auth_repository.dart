@@ -251,7 +251,9 @@ class AuthRepository {
         await _persistUser(user);
         return true;
       }
-    } catch (_) {}
+    } catch (e) {
+      if (kDebugMode) debugPrint('Role probe failed for $endpoint: $e');
+    }
     return false;
   }
 
@@ -269,7 +271,10 @@ class AuthRepository {
     } catch (_) {}
     try {
       await client.post('/logout');
-    } catch (_) {}
+    } catch (e) {
+      // Logout must finish locally even when the server call fails.
+      if (kDebugMode) debugPrint('Logout request failed: $e');
+    }
     await client.clearCookies();
     await storage.clearAll();
   }

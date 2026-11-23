@@ -59,7 +59,9 @@ class _DocumentEditScreenState extends ConsumerState<DocumentEditScreen> {
         _categoryId ??= d.categoryId.toString();
         _cats = c;
       });
-    } catch (_) {}
+    } catch (e) {
+      if (kDebugMode) debugPrint('Edit screen load failed: $e');
+    }
   }
 
   Future<void> _pickFile() async {

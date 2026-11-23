@@ -58,7 +58,8 @@ class _AuthStatus extends ChangeNotifier {
       final store = ref.read(secureStorageProvider);
       loggedIn = await store.isLoggedIn();
       role = loggedIn ? await store.readRole() : null;
-    } catch (_) {
+    } catch (e) {
+      if (kDebugMode) debugPrint('Auth gate refresh failed: $e');
       loggedIn = false;
     }
     checked = true;
@@ -257,7 +258,10 @@ class _SecureDocAppState extends ConsumerState<SecureDocApp> {
     // leaving the server session and session cookies alive on the device.)
     try {
       await ref.read(authRepoProvider).logout();
-    } catch (_) {}
+    } catch (e) {
+      // Idle logout proceeds even if the server logout call fails.
+      if (kDebugMode) debugPrint('Idle-timeout logout failed: $e');
+    }
     appAuthGate.clear();
     _router.go('/login');
     if (mounted) {

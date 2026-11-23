@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' show basename;
 import 'package:crypto/crypto.dart';
 import '../../../core/network/dio_client.dart';
@@ -95,7 +96,9 @@ class DocumentRepository {
           return m['message'] as String;
         }
       }
-    } catch (_) {}
+    } catch (e) {
+      if (kDebugMode) debugPrint('Download error payload parse failed: $e');
+    }
     return EncryptionService.describeBytes(bytes);
   }
 
@@ -211,7 +214,9 @@ class DocumentRepository {
         }
         if (v is String && v.isNotEmpty) return v;
       }
-    } catch (_) {}
+    } catch (e) {
+      if (kDebugMode) debugPrint('Action error message parse failed: $e');
+    }
     return fallback;
   }
 
@@ -325,7 +330,9 @@ class DocumentRepository {
       if (meta.categories.isNotEmpty || meta.departments.isNotEmpty) {
         return meta;
       }
-    } catch (_) {}
+    } catch (e) {
+      if (kDebugMode) debugPrint('filterMeta primary fetch failed, using fallbacks: $e');
+    }
     // Fallbacks for older backends / partial responses.
     return (
       categories: await categories(),
@@ -351,7 +358,9 @@ class DocumentRepository {
           final any = govMetaList(props);
           if (any.isNotEmpty) return any;
         }
-      } catch (_) {}
+      } catch (e) {
+        if (kDebugMode) debugPrint('categories() path $path failed: $e');
+      }
     }
     return [];
   }
@@ -387,7 +396,9 @@ class DocumentRepository {
           final any = govMetaList(props);
           if (any.isNotEmpty) return any;
         }
-      } catch (_) {}
+      } catch (e) {
+        if (kDebugMode) debugPrint('departments() path $path failed: $e');
+      }
     }
     return [];
   }

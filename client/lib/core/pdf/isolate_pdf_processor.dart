@@ -156,7 +156,10 @@ Future<Uint8List> _flattenEntry(_FlattenArgs args) async {
     }
 
     return await doc.save();
-  } catch (_) {
+  } catch (e) {
+    // Intentional fallback: a failed flatten returns the un-annotated
+    // original rather than failing the whole save.
+    if (kDebugMode) debugPrint('PDF flatten failed, returning original bytes: $e');
     return original;
   }
 }

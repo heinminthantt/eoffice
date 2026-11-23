@@ -94,7 +94,8 @@ class _AnnotationToolbarState extends ConsumerState<AnnotationToolbar> {
       var h = hex.replaceAll('#', '');
       if (h.length == 3) h = h.split('').map((c) => c + c).join();
       return Color(int.parse('FF$h', radix: 16));
-    } catch (_) {
+    } catch (e) {
+      if (kDebugMode) debugPrint('Invalid annotation colour "$hex", using default: $e');
       return const Color(0xFF3574F0);
     }
   }

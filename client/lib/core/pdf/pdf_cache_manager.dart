@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart';
 import 'pdf_engine.dart';
 
 class PdfCacheManager {
@@ -35,14 +36,14 @@ class PdfCacheManager {
           _inFlight[nk] = pf;
           pf.then((nextImg) {
             // R-7: if the key was populated while this prefetch was in
-            // flight, the prefetched image has no owner — dispose it
+            // flight, the prefetched image has no owner \u2014 dispose it
             // instead of leaking the bitmap.
             if (!_mem.containsKey(nk)) {
               _put(nk, nextImg);
             } else if (!identical(_mem[nk], nextImg)) {
               try { nextImg.dispose(); } catch (_) {}
             }
-          }).catchError((_) {}).whenComplete(() => _inFlight.remove(nk));
+          }).catchError((e) { if (kDebugMode) debugPrint('Page prefetch failed: $e'); }).whenComplete(() => _inFlight.remove(nk));
         }
       }
       return img;
@@ -62,7 +63,7 @@ class PdfCacheManager {
       final evict = _lru.keys.first;
       final old = _mem.remove(evict);
       _lru.remove(evict);
-      try { old?.dispose(); } catch (_) {}
+      try { old?.dispose(); } catch (e) { if (kDebugMode) debugPrint('Evicted page image dispose failed: $e'); }
     }
     _mem[k] = img;
     _lru[k] = DateTime.now().microsecondsSinceEpoch;
@@ -70,7 +71,7 @@ class PdfCacheManager {
 
   void clear() {
     for (final i in _mem.values) {
-      try { i.dispose(); } catch (_) {}
+      try { i.dispose(); } catch (e) { if (kDebugMode) debugPrint('Cached page image dispose failed: $e'); }
     }
     _mem.clear();
     _lru.clear();

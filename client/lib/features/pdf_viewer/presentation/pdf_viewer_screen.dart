@@ -193,7 +193,9 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
               .read(dioClientProvider)
               .get('/admin/documents/${widget.publicId}/review');
           _reviewBegun = true;
-        } catch (_) {}
+        } catch (e) {
+          if (kDebugMode) debugPrint('Review-open GET failed: $e');
+        }
       }
       // Both GETs above mark this document's notifications read server-side.
       // Always refresh the tab badges so they drop by one instead of going
@@ -202,7 +204,9 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
       ref.invalidate(notifPropsProvider);
       ref.invalidate(notifProvider);
       ref.invalidate(unreadCountProvider);
-    } catch (_) {}
+    } catch (e) {
+      if (kDebugMode) debugPrint('Document detail load failed: $e');
+    }
   }
 
   Future<void> _loadPageSizesAndOutline() async {

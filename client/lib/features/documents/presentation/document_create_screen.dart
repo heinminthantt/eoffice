@@ -49,7 +49,9 @@ class _DocumentCreateScreenState extends ConsumerState<DocumentCreateScreen> {
         _cats = c;
         _categoryId = c.isNotEmpty ? govMetaId(c.first) : null;
       });
-    } catch (_) {}
+    } catch (e) {
+      if (kDebugMode) debugPrint('Create screen meta load failed: $e');
+    }
   }
 
   Future<void> _pickFile() async {

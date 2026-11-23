@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/di/providers.dart';
 import '../../../core/network/dio_client.dart';
@@ -73,13 +74,15 @@ final unreadCountProvider = FutureProvider<int>((ref) async {
       final parsed = int.tryParse(shared);
       if (parsed != null) return parsed;
     }
-  } catch (_) {
+  } catch (e) {
+    if (kDebugMode) debugPrint('Shared unread count failed, falling back to list count: $e');
     // Fall through to list count below.
   }
   try {
     final list = await ref.watch(notifProvider.future);
     return list.where((n) => !n.isRead).length;
-  } catch (_) {
+  } catch (e) {
+    if (kDebugMode) debugPrint('Unread list count failed: $e');
     return 0;
   }
 });

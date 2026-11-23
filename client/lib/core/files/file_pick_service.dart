@@ -103,7 +103,10 @@ class FilePickService {
   static Future<void> deleteStaged(File file) async {
     try {
       if (await file.exists()) await file.delete();
-    } catch (_) {}
+    } catch (e) {
+      // Best-effort cleanup of a temp file; failure only leaves litter.
+      if (kDebugMode) debugPrint('Staged temp file delete failed: $e');
+    }
   }
 
   static Future<String?> _zenityPick(String title) async {
@@ -139,7 +142,8 @@ class FilePickService {
       if (r.exitCode != 0) return null;
       final p = (r.stdout as String).trim();
       return p.isEmpty ? null : p;
-    } catch (_) {
+    } catch (e) {
+      if (kDebugMode) debugPrint('kdialog launch failed: $e');
       return null;
     }
   }
@@ -177,7 +181,8 @@ class FilePickService {
       if (uri == null) return null; // user cancelled — no zenity re-open
       try {
         return uri.toFilePath();
-      } catch (_) {
+      } catch (e) {
+        if (kDebugMode) debugPrint('Save-path URI parse failed, using raw value: $e');
         return uri.toString();
       }
     } catch (e) {

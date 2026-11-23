@@ -13,6 +13,15 @@ class AdminDocumentController extends Controller
 {
     public function inbox(Request $request)
     {
+        // Server-paginated JSON mode (Batch 11, P-1 remainder): a JSON
+        // client that sends any of search/page/per_page gets one page of
+        // documents plus global counts, instead of the whole inbox.
+        // Callers that send none of those params (web Inertia, older app
+        // builds) keep the exact legacy response below, byte for byte.
+        if ($request->wantsJson() && $request->hasAny(['search', 'page', 'per_page'])) {
+            return $this->inboxPaginated($request);
+        }
+
         $user = $request->user();
         $categoryFilter = $request->input('category');
         $departmentFilter = $request->input('department');
@@ -121,6 +130,163 @@ class AdminDocumentController extends Controller
                 'view' => $view,
                 'category' => $categoryFilter,
                 'department' => $departmentFilter,
+            ],
+        ]);
+    }
+
+    /**
+     * Paginated variant of inbox() for the Flutter client.
+     *
+     * Search matches exactly the fields the client used to search locally:
+     * title, document number and department name. Ordering matches the
+     * legacy client-visible order: category sort order first (the legacy
+     * grouping), newest submissions first inside each group.
+     *
+     * Counts keep the legacy badge semantics, computed in SQL over the
+     * current view + search term: category badges are global, department
+     * badges are scoped by the category filter only, and no count is ever
+     * narrowed by the page or the department filter.
+     */
+    private function inboxPaginated(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $data = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+            'view' => ['nullable', 'in:action,archive'],
+            'category' => ['nullable', 'string', 'max:50'],
+            'department' => ['nullable', 'string', 'max:50'],
+        ]);
+
+        $user = $request->user();
+        $view = ($data['view'] ?? 'action') === 'archive' ? 'archive' : 'action';
+        $statuses = $view === 'archive' ? ['REVIEWED'] : ['SUBMITTED', 'UNDER_REVIEW'];
+        $search = trim((string) ($data['search'] ?? ''));
+        $categoryFilter = $data['category'] ?? null;
+        $departmentFilter = $data['department'] ?? null;
+        $page = (int) ($data['page'] ?? 1);
+        $perPage = (int) ($data['per_page'] ?? 25);
+        $assignedIds = $user->assignedDepartments()->pluck('departments.id')->all();
+
+        $applySearch = function ($q) use ($search) {
+            if ($search === '') {
+                return;
+            }
+            $escaped = addcslashes($search, '%_\\');
+            $q->where(function ($w) use ($escaped) {
+                $w->where('documents.title', 'like', "%{$escaped}%")
+                    ->orWhere('documents.document_number', 'like', "%{$escaped}%")
+                    ->orWhereHas('department', fn ($d) => $d->where('name', 'like', "%{$escaped}%"));
+            });
+        };
+
+        $readIds = \App\Models\DocumentUserRead::where('user_id', $user->id)
+            ->pluck('document_id')
+            ->all();
+
+        // Base scope for every count: this view's statuses, my departments,
+        // the search term. Category/department filters and paging never
+        // narrow the badges (department badges additionally honour the
+        // category filter, exactly like the legacy in-memory counts).
+        $countBase = function () use ($statuses, $assignedIds, $applySearch) {
+            $q = Document::query()
+                ->whereIn('documents.status', $statuses)
+                ->whereIn('documents.department_id', $assignedIds);
+            $applySearch($q);
+
+            return $q;
+        };
+        $groupCounts = fn ($q, string $relation, string $table) => $q
+            ->join($table, "{$table}.id", '=', "documents.{$relation}_id")
+            ->groupBy("{$table}.code")
+            ->selectRaw("{$table}.code as code, COUNT(*) as total")
+            ->get()
+            ->pluck('total', 'code');
+        $asObject = fn ($counts) => $counts->isEmpty() ? (object) [] : $counts;
+
+        $catCounts = $groupCounts($countBase(), 'category', 'categories');
+        $newCatCounts = $groupCounts(
+            $countBase()->where('documents.status', 'SUBMITTED')->whereNotIn('documents.id', $readIds),
+            'category',
+            'categories'
+        );
+
+        $deptBase = function () use ($countBase, $categoryFilter) {
+            $q = $countBase();
+            if ($categoryFilter) {
+                $q->whereHas('category', fn ($c) => $c->where('code', $categoryFilter));
+            }
+
+            return $q;
+        };
+        $deptCounts = $groupCounts($deptBase(), 'department', 'departments');
+        $newDeptCounts = $groupCounts(
+            $deptBase()->where('documents.status', 'SUBMITTED')->whereNotIn('documents.id', $readIds),
+            'department',
+            'departments'
+        );
+
+        $viewCounts = [
+            'action' => Document::query()
+                ->whereIn('documents.status', ['SUBMITTED', 'UNDER_REVIEW'])
+                ->whereIn('documents.department_id', $assignedIds)
+                ->tap($applySearch)->count(),
+            'archive' => Document::query()
+                ->where('documents.status', 'REVIEWED')
+                ->whereIn('documents.department_id', $assignedIds)
+                ->tap($applySearch)->count(),
+        ];
+
+        $pageQuery = Document::with(['category', 'department', 'uploader', 'currentVersion'])
+            ->whereIn('documents.status', $statuses)
+            ->whereIn('documents.department_id', $assignedIds);
+        $applySearch($pageQuery);
+        if ($categoryFilter) {
+            $pageQuery->whereHas('category', fn ($c) => $c->where('code', $categoryFilter));
+        }
+        if ($departmentFilter) {
+            $pageQuery->whereHas('department', fn ($d) => $d->where('code', $departmentFilter));
+        }
+
+        $total = (clone $pageQuery)->count();
+
+        $documents = $pageQuery
+            ->leftJoin('categories', 'categories.id', '=', 'documents.category_id')
+            ->orderBy('categories.sort_order')
+            ->orderByDesc('documents.submitted_at')
+            ->orderByDesc('documents.id')
+            ->select('documents.*')
+            ->forPage($page, $perPage)
+            ->get();
+
+        foreach ($documents as $doc) {
+            $doc->setAttribute('read_by_me', in_array($doc->id, $readIds));
+        }
+
+        return response()->json([
+            'data' => $documents,
+            'total' => $total,
+            'page' => $page,
+            'per_page' => $perPage,
+            'last_page' => max(1, (int) ceil($total / $perPage)),
+            'counts' => [
+                'categories' => $asObject($catCounts),
+                'newCategories' => $asObject($newCatCounts),
+                'departments' => $asObject($deptCounts),
+                'newDepartments' => $asObject($newDeptCounts),
+            ],
+            'viewCounts' => $viewCounts,
+            'categories' => Category::where('is_active', true)->orderBy('sort_order')->get(),
+            'departments' => Department::where('is_active', true)
+                ->whereIn('id', $assignedIds)
+                ->orderBy('sort_order')->get(),
+            // Same value the Inertia share provides on the legacy path.
+            'unreadNotificationsCount' => $user->notifications()->where('is_read', false)->count(),
+            'filters' => [
+                'view' => $view,
+                'category' => $categoryFilter,
+                'department' => $departmentFilter,
+                'search' => $search,
             ],
         ]);
     }
