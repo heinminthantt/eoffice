@@ -184,13 +184,15 @@ class AuthSecurityTest extends TestCase
         ])->assertRedirect(route('login'));
         $this->assertGuest();
 
-        $code = VerificationCodeService::issue('2fa_login', (string) $this->uploader->id);
+        // Batch 7: the challenge is bound to an opaque token, not a user id.
+        $challenge = VerificationCodeService::issueChallenge('2fa_login', (string) $this->uploader->id);
+        $code = $challenge['code'];
 
-        $this->post(route('2fa.verify'), ['user_id' => $this->uploader->id, 'code' => '000000'])
+        $this->post(route('2fa.verify'), ['challenge_token' => $challenge['challenge_token'], 'code' => '000000'])
             ->assertSessionHasErrors('code');
         $this->assertGuest();
 
-        $this->post(route('2fa.verify'), ['user_id' => $this->uploader->id, 'code' => $code])
+        $this->post(route('2fa.verify'), ['challenge_token' => $challenge['challenge_token'], 'code' => $code])
             ->assertRedirect(route('dashboard'));
         $this->assertAuthenticatedAs($this->uploader);
     }

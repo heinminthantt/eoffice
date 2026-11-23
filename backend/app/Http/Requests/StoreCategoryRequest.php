@@ -8,7 +8,11 @@ class StoreCategoryRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()->isAdmin();
+        // Categories live under the access-admin route group — use that gate
+        // (the same pattern StoreDepartmentRequest uses for access-system), so
+        // the request and its routes can never drift apart. The gate also
+        // requires is_active, which a bare isAdmin() check did not.
+        return $this->user()->can('access-admin');
     }
 
     public function rules(): array

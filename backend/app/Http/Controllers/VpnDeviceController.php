@@ -27,7 +27,7 @@ class VpnDeviceController extends Controller
         if ($user->id === $request->user()->id) {
             return $this->backOrJson($request, 'Ask another system admin to issue your key (separation of duties).', 'error', 422);
         }
-        $active = VpnDevice::where('user_id', $user->id)->whereNull('revoked_at')->count();
+        $active = VpnDevice::where('user_id', $user->id)->active()->count();
         if ($active >= 5) {
             return $this->backOrJson($request, 'Device limit reached (5). Revoke a lost one first.', 'error', 422);
         }
@@ -38,6 +38,7 @@ class VpnDeviceController extends Controller
                 'user_id' => $user->id,
                 'label' => $data['label'],
                 'public_key' => $keys['public'],
+                'preshared_key' => WireGuardService::generatePresharedKey(),
                 'ip_address' => WireGuardService::nextIp(),
                 'created_by' => $request->user()->id,
             ]);
@@ -52,7 +53,7 @@ class VpnDeviceController extends Controller
         return response()->json([
             'id' => $device->id,
             'ip_address' => $device->ip_address,
-            'client_config' => WireGuardService::buildClientConfig($private, $device->ip_address),
+            'client_config' => WireGuardService::buildClientConfig($private, $device->ip_address, $device->preshared_key),
             'notice' => 'Shown once — hand the QR/file to the user now. Server auto-syncs within a minute.',
         ], 201);
     }
@@ -63,6 +64,9 @@ class VpnDeviceController extends Controller
         AuditLogService::log('VPN_REVOKED', $request->user()->id, null, null, [
             'account_id' => $vpnDevice->user_id, 'device_id' => $vpnDevice->id, 'ip' => $vpnDevice->ip_address,
         ]);
-        return $this->backOrJson($request, "{$vpnDevice->label} revoked. Run wg-sync-host.sh on the server.");
+        // Same story as issuance: the host sync (wg-sync-host.sh, cron
+        // --check) applies DB state automatically; nobody runs a script by
+        // hand. Revocation takes effect at that next sync, within a minute.
+        return $this->backOrJson($request, "{$vpnDevice->label} revoked. Server auto-syncs within a minute.");
     }
 }

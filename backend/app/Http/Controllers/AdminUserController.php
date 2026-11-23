@@ -62,7 +62,10 @@ class AdminUserController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:8', 'max:72'],
+            // Accounts are created by a system admin here (admins included):
+            // stronger policy than self-service (min 12, mixed case, numbers).
+            'password' => ['required', 'string', 'max:72',
+                \Illuminate\Validation\Rules\Password::min(12)->mixedCase()->numbers()],
             'role' => ['required', 'in:admin,uploader,system_admin'],
             'department_id' => ['nullable', 'integer', 'exists:departments,id'],
             'department_ids' => ['nullable', 'array'],
@@ -121,7 +124,8 @@ class AdminUserController extends Controller
             'name' => ['sometimes', 'string', 'max:255'],
             'email' => ['sometimes', 'email', 'max:255', "unique:users,email,{$user->id}"],
             'phone' => ['sometimes', 'nullable', 'string', 'regex:/^\+[1-9]\d{7,14}$/', "unique:users,phone,{$user->id}"],
-            'password' => ['sometimes', 'nullable', 'string', 'min:8', 'max:72'],
+            'password' => ['sometimes', 'nullable', 'string', 'max:72',
+                \Illuminate\Validation\Rules\Password::min(12)->mixedCase()->numbers()],
             'department_id' => ['sometimes', 'nullable', 'integer', 'exists:departments,id'],
         ]);
 

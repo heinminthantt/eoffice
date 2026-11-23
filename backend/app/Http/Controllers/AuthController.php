@@ -9,6 +9,7 @@ use App\Services\SmsService;
 use App\Services\VerificationCodeService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rules\Password;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Inertia;
 
@@ -30,15 +31,22 @@ class AuthController extends Controller
         // yet — issue an SMS code and let the client complete the challenge.
         if ($user->two_factor_enabled && $user->phone) {
             Auth::guard('web')->logout();
-            $code = VerificationCodeService::issue('2fa_login', (string) $user->id);
-            SmsService::sendCode($user->phone, $code, 'login');
+            // The challenge is bound to an opaque token, NOT the raw user id:
+            // the client must present the token (plus the SMS code) to finish.
+            $challenge = VerificationCodeService::issueChallenge('2fa_login', (string) $user->id);
+            SmsService::sendCode($user->phone, $challenge['code'], 'login');
 
             AuditLogService::log('2FA_CHALLENGE_ISSUED', $user->id, request: $request);
 
             if ($request->wantsJson() || $request->header('X-Inertia')) {
-                return response()->json(['two_factor_required' => true, 'user_id' => $user->id]);
+                return response()->json([
+                    'two_factor_required' => true,
+                    'challenge_token' => $challenge['challenge_token'],
+                ]);
             }
-            return redirect()->route('login')->withErrors(['code' => 'Enter the SMS code sent to your phone.']);
+            return redirect()->route('login')
+                ->with('challenge_token', $challenge['challenge_token'])
+                ->withErrors(['code' => 'Enter the SMS code sent to your phone.']);
         }
 
         $user->update(['last_login_at' => now()]);
@@ -48,15 +56,29 @@ class AuthController extends Controller
         return redirect()->intended(route('dashboard'));
     }
 
-    /** Complete a 2FA login challenge (no session yet — throttled + code-guarded). */
+    /**
+     * Complete a 2FA login challenge (no session yet — throttled, and bound
+     * to the challenge token issued at the password step; a bare user_id is
+     * no longer accepted, so the endpoint is not a code-only oracle for
+     * enumerable account ids).
+     */
     public function verifyTwoFactor(Request $request)
     {
         $data = $request->validate([
-            'user_id' => ['required', 'integer', 'exists:users,id'],
             'code' => ['required', 'string', 'size:6'],
         ]);
 
-        $user = User::findOrFail($data['user_id']);
+        // App clients send the token in the body; the web flow carries it in
+        // the session flash from the login redirect.
+        $token = (string) ($request->input('challenge_token')
+            ?? $request->session()->get('challenge_token')
+            ?? '');
+        $challenge = VerificationCodeService::resolveChallenge('2fa_login', $token);
+        if (!$challenge) {
+            return $this->codeError($request, 'Invalid or expired challenge. Please log in again.');
+        }
+
+        $user = User::findOrFail($challenge->identifier);
 
         if (!$user->is_active) {
             return $this->codeError($request, 'Account is inactive.');
@@ -176,6 +198,17 @@ class AuthController extends Controller
         ]);
 
         $user = User::where('email', $data['email'])->first();
+
+        // Privileged accounts (admin / system_admin) reset to a stronger
+        // policy than self-service users. Checked BEFORE the code so a weak
+        // password never burns a valid reset code.
+        if ($user && ($user->isAdmin() || $user->isSystemAdmin())) {
+            $request->validate([
+                'password' => ['required', 'string', 'max:72', 'confirmed',
+                    Password::min(12)->mixedCase()->numbers()],
+            ]);
+        }
+
         $row = $user
             ? VerificationCodeService::check('password_reset', $user->email, $data['code'])
             : null;
