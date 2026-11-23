@@ -54,12 +54,17 @@ class FileController extends Controller
             abort(404);
         }
 
+        // Always the LATEST saved review for this version: an unordered
+        // first() could keep serving a superseded review forever.
         $review = $document->reviews()
             ->where('document_version_id', $version->id)
             ->whereNotNull('saved_at')
+            ->orderByDesc('saved_at')
+            ->orderByDesc('id')
             ->first();
 
-        if (!$review || !$review->reviewed_pdf_path) {
+        if (!$review || !$review->reviewed_pdf_path
+            || ($review->reviewed_pdf_status !== null && $review->reviewed_pdf_status !== 'GENERATED')) {
             abort(404, 'Reviewed PDF not available yet');
         }
 

@@ -95,8 +95,14 @@ class VersionInfo {
         originalFilename: j['original_filename'] as String? ?? '',
         fileSize: (j['file_size'] as num?)?.toInt() ?? 0,
         sha256: j['sha256_hash'] as String? ?? '',
-        securityStatus: j['security_status'] as String? ?? 'AVAILABLE',
-        uploadedAt: DateTime.tryParse(j['uploaded_at'] as String? ?? '') ?? DateTime.now(),
+        // Never present an absent scan state as AVAILABLE: unknown stays
+        // visibly unknown (the UI already renders non-AVAILABLE as a
+        // warning) and the server still gates the actual file.
+        securityStatus: j['security_status'] as String? ?? 'UNKNOWN',
+        // A fixed epoch fallback, not DateTime.now(): a missing timestamp
+        // must not sort as "just uploaded" and mask bad data.
+        uploadedAt: DateTime.tryParse(j['uploaded_at']?.toString() ?? '') ??
+            DateTime.fromMillisecondsSinceEpoch(0),
       );
 }
 
@@ -173,7 +179,9 @@ class DocumentModel {
     versions.sort((a, b) => b.versionNumber.compareTo(a.versionNumber));
 
     return DocumentModel(
-      publicId: j['public_id'] as String? ?? j['id']?.toString() ?? '',
+      // No numeric-id fallback: routes are bound by public_id, so the
+      // numeric id would 404 everywhere and hide a malformed payload.
+      publicId: j['public_id'] as String? ?? '',
       documentNumber: j['document_number'] as String? ?? '',
       title: j['title'] as String? ?? '',
       departmentId: (j['department_id'] as num?)?.toInt() ?? 0,
@@ -184,10 +192,11 @@ class DocumentModel {
       originalFilename: curVer?['original_filename'] as String? ?? j['original_filename'] as String?,
       fileSize: (curVer?['file_size'] as num?)?.toInt() ?? (j['file_size'] as num?)?.toInt(),
       sha256: curVer?['sha256_hash'] as String? ?? j['sha256'] as String?,
-      securityStatus: curVer?['security_status'] as String? ?? j['security_status'] as String? ?? 'AVAILABLE',
-      createdAt: DateTime.tryParse(j['created_at'] as String? ?? '') ?? DateTime.now(),
-      submittedAt: j['submitted_at'] != null ? DateTime.tryParse(j['submitted_at'] as String) : null,
-      deletedAt: j['deleted_at'] != null ? DateTime.tryParse(j['deleted_at'] as String) : null,
+      securityStatus: curVer?['security_status'] as String? ?? j['security_status'] as String?,
+      createdAt: DateTime.tryParse(j['created_at']?.toString() ?? '') ??
+          DateTime.fromMillisecondsSinceEpoch(0),
+      submittedAt: j['submitted_at'] != null ? DateTime.tryParse(j['submitted_at'].toString()) : null,
+      deletedAt: j['deleted_at'] != null ? DateTime.tryParse(j['deleted_at'].toString()) : null,
       readByMe: j['read_by_me'] as bool? ?? false,
       department: deptMap != null ? DepartmentInfo.fromJson(deptMap) : null,
       category: catMap != null ? CategoryInfo.fromJson(catMap) : null,

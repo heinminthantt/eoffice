@@ -17,9 +17,14 @@ class AnnotationState {
   final double zoom;
   final bool isDirty;
 
+  /// The document these strokes belong to. Strokes are only ever rendered
+  /// or saved while the controller is bound to that same document (R-1).
+  final String? documentId;
+
   const AnnotationState({
     this.strokes = const [],
     this.redoStack = const [],
+    this.documentId,
     // Hand first: the page list scrolls on open. Pen-first trapped users
     // who couldn't scroll until they discovered the pan tool.
     this.tool = Tool.hand,
@@ -62,10 +67,12 @@ class AnnotationState {
     int? currentPage,
     double? zoom,
     bool? isDirty,
+    String? documentId,
   }) =>
       AnnotationState(
         strokes: strokes ?? this.strokes,
         redoStack: redoStack ?? this.redoStack,
+        documentId: documentId ?? this.documentId,
         tool: tool ?? this.tool,
         penColor: penColor ?? this.penColor,
         penThickness: penThickness ?? this.penThickness,
@@ -82,6 +89,30 @@ class AnnotationState {
 class AnnotationController extends Notifier<AnnotationState> {
   @override
   AnnotationState build() => const AnnotationState();
+
+  /// Bind the controller to [documentId] before a document is shown.
+  ///
+  /// Returns true when a DIFFERENT document was bound before: all strokes,
+  /// redo history, page and zoom are then reset, so unsaved work from the
+  /// previous document can never render over — or be saved against — this
+  /// one. Tool/colour/thickness are user preferences and are kept.
+  /// Re-entering the SAME document keeps its unsaved strokes untouched.
+  bool beginDocument(String documentId) {
+    if (state.documentId == documentId) return false;
+    state = AnnotationState(
+      documentId: documentId,
+      tool: state.tool,
+      penColor: state.penColor,
+      penThickness: state.penThickness,
+      hlColor: state.hlColor,
+      hlThickness: state.hlThickness,
+      lineColor: state.lineColor,
+      lineThickness: state.lineThickness,
+    );
+    return true;
+  }
+
+  bool isBoundTo(String documentId) => state.documentId == documentId;
 
   void setTool(Tool t) => state = state.copyWith(tool: t);
 
@@ -160,7 +191,12 @@ class AnnotationController extends Notifier<AnnotationState> {
     );
   }
 
-  void load(List<AnnotationStroke> list) => state = state.copyWith(strokes: list, redoStack: [], isDirty: false);
+  void load(List<AnnotationStroke> list) => state = state.copyWith(
+        strokes: list,
+        redoStack: [],
+        currentPage: 1,
+        isDirty: false,
+      );
 
   List<AnnotationStroke> forPage(int page) => state.strokes.where((s) => s.pageNumber == page).toList();
 }

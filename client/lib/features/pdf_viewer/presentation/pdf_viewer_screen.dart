@@ -40,6 +40,7 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
   DocumentModel? _docDetail;
   bool _saving = false;
   bool _readOnly = false;
+  bool _reviewBegun = false;
   bool _downloadingToDevice = false;
   bool _isFullscreen = false;
   final ScrollController _scrollController = ScrollController();
@@ -49,6 +50,10 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
   void initState() {
     super.initState();
     _bytes = widget.initialBytes;
+    // The review workspace starts read-only: it becomes editable only when
+    // the detail fetch succeeds AND shows a reviewable status. A failed
+    // fetch must never leave a REVIEWED document editable (R-11).
+    _readOnly = widget.showAnnotations;
     WidgetsBinding.instance.addPostFrameCallback((_) => _open());
   }
 
@@ -66,23 +71,25 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
         if (mounted) {
           setState(() {
             _docDetail = detail;
-            if (detail.status == 'REVIEWED') _readOnly = true;
+            _readOnly = detail.status == 'REVIEWED';
           });
         }
         // Web parity: opening the review workspace flips SUBMITTED to
-        // UNDER_REVIEW and marks the doc read server-side (detail GET marks
-        // this doc's notifications read for every role; review GET additionally
-        // sets UNDER_REVIEW + read_by_me for admins — 403 for uploaders).
-        try {
-          if (detail.status == 'SUBMITTED' ||
-              detail.status == 'UNDER_REVIEW') {
-            try {
-              await ref
-                  .read(dioClientProvider)
-                  .get('/admin/documents/${widget.publicId}/review');
-            } catch (_) {}
-          }
-        } catch (_) {}
+        // UNDER_REVIEW and marks the doc read server-side. That endpoint is
+        // state-changing and admin-only, so fire it only for admins, and
+        // only once per screen — a Retry of _open() must not re-fire it.
+        final isAdmin = ref.read(roleProvider).valueOrNull == 'admin';
+        if (isAdmin &&
+            !_reviewBegun &&
+            (detail.status == 'SUBMITTED' ||
+                detail.status == 'UNDER_REVIEW')) {
+          try {
+            await ref
+                .read(dioClientProvider)
+                .get('/admin/documents/${widget.publicId}/review');
+            _reviewBegun = true;
+          } catch (_) {}
+        }
         // Both GETs above mark this document's notifications read server-side.
         // Always refresh the tab badges so they drop by one instead of going
         // stale (previously gated on roleProvider + inside try, so a slow role
@@ -100,21 +107,36 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
       // uploader's "view original" must stay clean, and the flattened
       // reviewed PDF already has strokes burned in — overlaying again
       // double-draws. Clear stale strokes when not in review mode.
-      try {
-        if (widget.showAnnotations) {
+      //
+      // Bind the annotation controller to THIS document first (R-1): if a
+      // different document was open before, its unsaved strokes are reset
+      // away here and can never render over or be saved against this one.
+      final annController = ref.read(annotationControllerProvider.notifier);
+      final switchedDocument = annController.beginDocument(widget.publicId);
+      if (widget.showAnnotations) {
+        try {
           final repo = ReviewRepository(ref.read(dioClientProvider));
           final anns = await repo.fetchAnnotations(widget.publicId);
           if (!mounted) return;
-          if (!ref.read(annotationControllerProvider).isDirty) {
-            ref.read(annotationControllerProvider.notifier).load(anns);
+          // Always load this document's saved strokes after a switch.
+          // Same-document re-entry with unsaved local strokes keeps them:
+          // they are this document's own work, never another's.
+          if (switchedDocument ||
+              !ref.read(annotationControllerProvider).isDirty) {
+            annController.load(anns);
           }
-        } else if (!mounted) {
-          return;
-        } else if (!ref.read(annotationControllerProvider).isDirty) {
-          ref.read(annotationControllerProvider.notifier).load(const []);
+        } catch (e) {
+          // Surface it: silently showing an empty canvas makes the admin
+          // re-review blind and risks overwriting the saved review (R-2).
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Saved annotations could not be loaded: $e')),
+            );
+          }
         }
-      } catch (e) {
-        debugPrint('Annotation load failed: $e');
+      } else {
+        if (!mounted) return;
+        annController.load(const []);
       }
     } catch (e) {
       if (mounted) {
@@ -158,7 +180,13 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
     final repo = ref.read(docRepoProvider);
     final raw = await repo.detailRaw(widget.publicId);
     final ver = raw['current_version'] as Map?;
-    final versionId = ver?['id']?.toString() ?? raw['current_version_id']?.toString() ?? '1';
+    final versionId =
+        ver?['id']?.toString() ?? raw['current_version_id']?.toString();
+    if (versionId == null) {
+      // Never guess a version id: downloading version '1' fetched the
+      // wrong document's content (or a confusing 404) (R-12).
+      throw Exception('This document has no downloadable version yet.');
+    }
     return repo.downloadOriginal(
       widget.publicId,
       versionId,
@@ -170,6 +198,17 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
     // Re-entry guard (the button stays fully visible + tappable during
     // save; a disabled M3 button ghosts to near-invisible on dark chrome).
     if (_saving) return;
+    // Defence in depth for R-1: never submit strokes bound to another
+    // document, whatever path the UI took to get here.
+    if (!ref
+        .read(annotationControllerProvider.notifier)
+        .isBoundTo(widget.publicId)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Annotations belong to another document. Reopen this document and try again.')),
+      );
+      return;
+    }
     final strokes = ref.read(annotationControllerProvider).strokes;
     if (strokes.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(

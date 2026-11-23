@@ -53,12 +53,15 @@ class DocumentSeeder extends Seeder
         $datePath = now()->format('Y/m/d');
         $storagePath = "{$datePath}/{$randomName}";
 
+        // The 'local' disk already roots at storage/app/private, so the
+        // DB-relative path is used as-is (an extra private/ prefix here
+        // landed seeded PDFs in private/private/… and they 404'd).
         Storage::disk('local')->put(
-            "private/{$storagePath}",
+            $storagePath,
             \App\Support\SamplePdf::build($label)
         );
 
-        $fullPath = Storage::disk('local')->path("private/{$storagePath}");
+        $fullPath = Storage::disk('local')->path($storagePath);
 
         return DocumentVersion::create([
             'document_id' => $doc->id,

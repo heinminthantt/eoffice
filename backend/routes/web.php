@@ -38,7 +38,10 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/2fa/disable', [AuthController::class, 'disableTwoFactor'])->name('2fa.disable');
 
 
-    Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+    // 'dashboard' names the /dashboard route only (route('dashboard') in
+    // AuthController resolves to it, as it did when the duplicate name
+    // silently resolved to the last registration). '/' is 'home'.
+    Route::get('/', [DashboardController::class, 'index'])->name('home');
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
     // Notifications

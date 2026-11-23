@@ -1,11 +1,14 @@
 // Reproduces: red screen (`_dependents.isEmpty` assert) after saving a review.
 // Drives the real flow (login -> inbox -> review viewer -> save) against a
-// live backend. Requires backend on http://127.0.0.1:8000 with a SUBMITTED
-// document titled 'WidgetTest Review Target'.
+// live backend. This is an INTEGRATION test (it used to live in test/, where
+// it could hang clean CI runs): run it explicitly with a backend up on
+// http://127.0.0.1:8000 and a SUBMITTED document titled
+// 'WidgetTest Review Target'. Without that fixture the test skips itself.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
 import 'package:secure_document_review/app.dart';
 import 'package:secure_document_review/core/config/app_config.dart';
 import 'package:secure_document_review/core/di/providers.dart';
@@ -55,6 +58,8 @@ class _FakeStorage extends SecureStorageService {
 }
 
 void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
   testWidgets('save review does not red-screen', (tester) async {
     const config = AppConfig(
       env: Env.dev,
@@ -95,6 +100,15 @@ void main() {
     debugPrint('TEXTS: $texts');
     debugPrint('LOGIN ERROR: ${find.textContaining("Invalid").evaluate().isNotEmpty}');
 
+    // Fixture gate: without the seeded target document on a live local
+    // backend there is nothing meaningful to drive — skip, don't fail.
+    if (find.text('WidgetTest Review Target').evaluate().isEmpty) {
+      markTestSkipped(
+          'Fixture missing: needs a live backend on 127.0.0.1:8000 with a '
+          'SUBMITTED document titled "WidgetTest Review Target"');
+      return;
+    }
+
     // Inbox -> open the review target.
     expect(find.text('WidgetTest Review Target'), findsOneWidget);
     await tester.tap(find.text('WidgetTest Review Target'));
@@ -121,6 +135,8 @@ void main() {
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 500));
     }
-    debugPrint('DONE, exception: ${tester.takeException()}');
+    // The whole point of the repro: the framework assert must NOT fire.
+    expect(tester.takeException(), isNull,
+        reason: 'Saving a review raised a framework exception (red screen)');
   });
 }

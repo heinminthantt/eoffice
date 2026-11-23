@@ -6,6 +6,7 @@ use App\Models\Document;
 use App\Models\Category;
 use App\Models\Department;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class AdminDocumentController extends Controller
@@ -182,53 +183,60 @@ class AdminDocumentController extends Controller
         }
         $hash = hash_file('sha256', $file->getRealPath());
 
-        $created = 0;
-        foreach ($targets as $deptId) {
-            $document = \App\Models\Document::create([
-                'title' => $data['title'],
-                'department_id' => $deptId,
-                'category_id' => $data['category_id'],
-                'uploader_id' => $user->id,
-                'status' => 'REVIEWED',
-                'is_broadcast' => true,
-                'submitted_at' => now(),
-            ]);
-            $version = \App\Models\DocumentVersion::create([
-                'document_id' => $document->id,
-                'version_number' => 1,
-                // One stored blob per copy: copy so per-doc forceDelete never orphans siblings.
-                'original_filename' => $file->getClientOriginalName(),
-                'storage_path' => \App\Services\FileStorageService::storeQuarantine($file),
-                'mime_type' => 'application/pdf',
-                'file_size' => $file->getSize(),
-                'sha256_hash' => $hash,
-                'security_status' => 'QUARANTINED',
-                'uploaded_by' => $user->id,
-                'uploaded_at' => now(),
-                'submitted_at' => now(),
-            ]);
-            $document->update(['current_version_id' => $version->id]);
-            \App\Jobs\ScanUploadedDocument::dispatch($version->id);
-
-            // Notify uploaders in the target department.
-            $uploaders = \App\Models\User::where('role', 'uploader')->where('is_active', true)
-                ->where('department_id', $deptId)->get();
-            foreach ($uploaders as $uploader) {
-                \App\Models\Notification::create([
-                    'user_id' => $uploader->id,
-                    'document_id' => $document->id,
-                    'document_version_id' => $version->id,
-                    'type' => 'DOCUMENT_REVIEWED',
-                    'title' => 'New document from admin',
-                    'message' => "{$document->title} was shared with your department.",
+        // All-or-nothing: a failure mid-loop must not leave a partial
+        // broadcast (some departments served, some not, no marker of
+        // which). Document numbers are also allocated inside this
+        // transaction (see the Document model's creating hook).
+        $created = DB::transaction(function () use ($targets, $data, $file, $hash, $user) {
+            $created = 0;
+            foreach ($targets as $deptId) {
+                $document = \App\Models\Document::create([
+                    'title' => $data['title'],
+                    'department_id' => $deptId,
+                    'category_id' => $data['category_id'],
+                    'uploader_id' => $user->id,
+                    'status' => 'REVIEWED',
+                    'is_broadcast' => true,
+                    'submitted_at' => now(),
                 ]);
-            }
-            \App\Services\AuditLogService::log('DOCUMENT_BROADCAST', $user->id, $document->id, $version->id, [
-                'title' => $document->title, 'department_id' => $deptId,
-            ]);
-            $created++;
-        }
+                $version = \App\Models\DocumentVersion::create([
+                    'document_id' => $document->id,
+                    'version_number' => 1,
+                    // One stored blob per copy: copy so per-doc forceDelete never orphans siblings.
+                    'original_filename' => $file->getClientOriginalName(),
+                    'storage_path' => \App\Services\FileStorageService::storeQuarantine($file),
+                    'mime_type' => 'application/pdf',
+                    'file_size' => $file->getSize(),
+                    'sha256_hash' => $hash,
+                    'security_status' => 'QUARANTINED',
+                    'uploaded_by' => $user->id,
+                    'uploaded_at' => now(),
+                    'submitted_at' => now(),
+                ]);
+                $document->update(['current_version_id' => $version->id]);
+                \App\Jobs\ScanUploadedDocument::dispatch($version->id);
 
+                // Notify uploaders in the target department.
+                $uploaders = \App\Models\User::where('role', 'uploader')->where('is_active', true)
+                    ->where('department_id', $deptId)->get();
+                foreach ($uploaders as $uploader) {
+                    \App\Models\Notification::create([
+                        'user_id' => $uploader->id,
+                        'document_id' => $document->id,
+                        'document_version_id' => $version->id,
+                        'type' => 'DOCUMENT_REVIEWED',
+                        'title' => 'New document from admin',
+                        'message' => "{$document->title} was shared with your department.",
+                    ]);
+                }
+                \App\Services\AuditLogService::log('DOCUMENT_BROADCAST', $user->id, $document->id, $version->id, [
+                    'title' => $document->title, 'department_id' => $deptId,
+                ]);
+                $created++;
+            }
+
+            return $created;
+        });
         return redirect()->route('admin.inbox')->with('message', "Shared with {$created} department(s).");
     }
 

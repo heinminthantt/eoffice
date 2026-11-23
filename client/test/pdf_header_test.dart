@@ -1,16 +1,28 @@
-import 'package:flutter_test/flutter_test.dart';
 import 'dart:typed_data';
 
-bool isValidPdfHeader(Uint8List bytes) {
-  if (bytes.length < 5) return false;
-  return bytes[0] == 0x25 && bytes[1] == 0x50 && bytes[2] == 0x44 && bytes[3] == 0x46 && bytes[4] == 0x2D;
-}
+import 'package:flutter_test/flutter_test.dart';
+import 'package:secure_document_review/core/security/encryption_service.dart';
 
+// Tests the PRODUCTION header check (it gates every PDF download). A local
+// re-implementation here previously meant the real function could break
+// without any test failing.
 void main() {
   test('valid header', () {
-    expect(isValidPdfHeader(Uint8List.fromList('%PDF-1.4'.codeUnits)), isTrue);
+    expect(
+      EncryptionService.isValidPdfHeader(Uint8List.fromList('%PDF-1.4'.codeUnits)),
+      isTrue,
+    );
   });
   test('invalid header', () {
-    expect(isValidPdfHeader(Uint8List.fromList('<?php'.codeUnits)), isFalse);
+    expect(
+      EncryptionService.isValidPdfHeader(Uint8List.fromList('<?php'.codeUnits)),
+      isFalse,
+    );
+  });
+  test('too short', () {
+    expect(
+      EncryptionService.isValidPdfHeader(Uint8List.fromList('%PD'.codeUnits)),
+      isFalse,
+    );
   });
 }
