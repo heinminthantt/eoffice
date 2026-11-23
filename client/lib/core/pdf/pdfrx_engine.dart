@@ -130,6 +130,67 @@ class PdfrxEngine implements PdfEngine {
   }
 
   @override
+  Future<List<PdfOutlineItem>> loadOutline(PdfDocumentHandle handle) async {
+    final doc = _open[handle.id];
+    if (doc == null) throw PdfEngineException('Document closed', code: 'closed');
+    // pdfrx 2.6.1: PdfDocument.loadOutline() -> List<PdfOutlineNode>,
+    // node.dest is a PdfDest with a 1-based pageNumber (or null).
+    final nodes = await doc.loadOutline();
+    PdfOutlineItem convert(pdfrx.PdfOutlineNode n) {
+      final p = n.dest?.pageNumber;
+      return PdfOutlineItem(
+        title: n.title,
+        pageNumber: (p != null && p >= 1 && p <= doc.pages.length) ? p : null,
+        children: n.children.map(convert).toList(),
+      );
+    }
+
+    return nodes.map(convert).toList();
+  }
+
+  @override
+  Future<List<PdfSearchHit>> searchPage(PdfDocumentHandle handle, int pageNumber, String query) async {
+    final doc = _open[handle.id];
+    if (doc == null) throw PdfEngineException('Document closed', code: 'closed');
+    if (pageNumber < 1 || pageNumber > doc.pages.length) {
+      throw PdfEngineException('Page $pageNumber out of range', code: 'range');
+    }
+    if (query.isEmpty) return const [];
+    var page = doc.pages[pageNumber - 1];
+    if (!page.isLoaded) {
+      final loaded = await page.waitForLoaded(timeout: const Duration(seconds: 5));
+      if (loaded != null) page = loaded;
+    }
+    // pdfrx 2.6.1: PdfPage.loadStructuredText() (extension) builds the
+    // fragment model; PdfPageText.allMatches streams PdfPageTextRange
+    // hits whose fragment bounding rects are in PDF coordinates
+    // (bottom-left origin, y up). Convert to top-left origin here.
+    final text = await page.loadStructuredText();
+    if (text.fullText.isEmpty) return const [];
+    final ranges = await text.allMatches(query, caseInsensitive: true).toList();
+    var pageHeight = page.height;
+    if (pageHeight <= 0) {
+      // Dimensions not reported yet — use pageSize()'s own fallback
+      // chain rather than converting rects against a zero height.
+      pageHeight = (await pageSize(handle, pageNumber)).height;
+    }
+    ui.Rect convert(pdfrx.PdfRect r) =>
+        ui.Rect.fromLTRB(r.left, pageHeight - r.top, r.right, pageHeight - r.bottom);
+    return ranges.map((range) {
+      var rects = range
+          .enumerateFragmentBoundingRects()
+          .map((f) => convert(f.bounds))
+          .where((r) => !r.isEmpty)
+          .toList();
+      if (rects.isEmpty) {
+        final b = convert(range.bounds);
+        if (!b.isEmpty) rects = [b];
+      }
+      return PdfSearchHit(start: range.start, end: range.end, rects: rects);
+    }).toList();
+  }
+
+  @override
   Future<Uint8List> flatten(Uint8List originalBytes, List<AnnotationStroke> annotations) async {
     return IsolatePdfProcessor.flattenInIsolate(originalBytes, annotations);
   }

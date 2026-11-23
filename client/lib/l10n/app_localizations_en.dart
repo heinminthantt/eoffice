@@ -1145,4 +1145,59 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get manageDeptsSub => 'Departments that review incoming documents.';
+
+  @override
+  String get navThumbnails => 'Page thumbnails';
+
+  @override
+  String get navOutline => 'Outline';
+
+  @override
+  String get navSearch => 'Search in document';
+
+  @override
+  String get navDisplay => 'Display options';
+
+  @override
+  String get outlineTitle => 'Outline';
+
+  @override
+  String get outlineEmpty => 'This document has no outline.';
+
+  @override
+  String get searchHintPdf => 'Search text…';
+
+  @override
+  String get searchNoResults => 'No matches';
+
+  @override
+  String searchCount(int current, int count) {
+    return '$current / $count';
+  }
+
+  @override
+  String get searchNext => 'Next match';
+
+  @override
+  String get searchPrev => 'Previous match';
+
+  @override
+  String get searchClose => 'Close search';
+
+  @override
+  String get fitWidth => 'Fit width';
+
+  @override
+  String get fitPage => 'Fit page';
+
+  @override
+  String get nightMode => 'Night mode';
+
+  @override
+  String get nightModeNote => 'Display only. The document is not changed.';
+
+  @override
+  String pageOfN(int page, int total) {
+    return 'Page $page of $total';
+  }
 }

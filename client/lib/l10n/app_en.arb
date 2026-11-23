@@ -537,5 +537,42 @@
   },
   "actionH": "ACTIONS",
   "manageCatsSub": "Organize how documents are classified.",
-  "manageDeptsSub": "Departments that review incoming documents."
+  "manageDeptsSub": "Departments that review incoming documents.",
+  "navThumbnails": "Page thumbnails",
+  "navOutline": "Outline",
+  "navSearch": "Search in document",
+  "navDisplay": "Display options",
+  "outlineTitle": "Outline",
+  "outlineEmpty": "This document has no outline.",
+  "searchHintPdf": "Search text…",
+  "searchNoResults": "No matches",
+  "searchCount": "{current} / {count}",
+  "@searchCount": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchNext": "Next match",
+  "searchPrev": "Previous match",
+  "searchClose": "Close search",
+  "fitWidth": "Fit width",
+  "fitPage": "Fit page",
+  "nightMode": "Night mode",
+  "nightModeNote": "Display only. The document is not changed.",
+  "pageOfN": "Page {page} of {total}",
+  "@pageOfN": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  }
 }
