@@ -25,58 +25,66 @@ class AdminDocumentController extends Controller
         // "Action needed" = work awaiting a decision; "Archive" = finished reviews.
         $statuses = $view === 'archive' ? ['REVIEWED'] : ['SUBMITTED', 'UNDER_REVIEW'];
 
-        $baseQuery = Document::with(['category', 'department', 'uploader', 'currentVersion'])
-            ->whereIn('status', $statuses)
-            ->whereIn('department_id', $assignedIds);
+        // Badge counts are computed with SQL aggregates across the full
+        // inbox so tabs keep showing real totals while filters are active.
+        // (Previously the entire inbox was loaded into memory just to be
+        // counted, and then loaded a second time for the filtered list.)
+        $countsBase = fn () => Document::query()
+            ->whereIn('documents.status', $statuses)
+            ->whereIn('documents.department_id', $assignedIds);
 
-        // Badge counts are always computed across the full inbox so tabs
-        // keep showing real totals while filters are active.
-        $allInbox = (clone $baseQuery)->get();
+        // "New" = SUBMITTED and not yet read by me (no document_user_reads row).
+        $unreadBase = fn () => $countsBase()
+            ->where('documents.status', 'SUBMITTED')
+            ->whereNotExists(fn ($sub) => $sub->selectRaw('1')
+                ->from('document_user_reads')
+                ->whereColumn('document_user_reads.document_id', 'documents.id')
+                ->where('document_user_reads.user_id', $user->id));
 
-        $readIds = \App\Models\DocumentUserRead::where('user_id', $user->id)
-            ->pluck('document_id')
-            ->all();
-
-        $unreadNew = $allInbox
-            ->where('status', 'SUBMITTED')
-            ->whereNotIn('id', $readIds);
+        $countByCode = fn ($query, string $table) => $query
+            ->join($table, "{$table}.id", '=', 'documents.'.(['categories' => 'category_id', 'departments' => 'department_id'][$table]))
+            ->groupBy("{$table}.code")
+            ->selectRaw("{$table}.code as code, COUNT(*) as total")
+            ->pluck('total', 'code')
+            ->map(fn ($v) => (int) $v);
 
         // Badge semantics (one-way dependency):
         // - Category badges are ALWAYS global: Urgent-3, Medium-5, Normal-4
         //   regardless of any department selection.
         // - Department badges answer "which departments have docs for my
         //   selected category?" — scoped by the category filter, 0 elsewhere.
-        $scopeForDepartments = fn ($collection) => $categoryFilter
-            ? $collection->filter(fn ($doc) => $doc->category?->code === $categoryFilter)
-            : $collection;
-
-        $globalCategories = $allInbox
-            ->groupBy(fn ($doc) => $doc->category->code)
-            ->map->count();
-
-        $globalNewCategories = $unreadNew
-            ->groupBy(fn ($doc) => $doc->category->code)
-            ->map->count();
+        $deptScope = fn ($query) => $categoryFilter
+            ? $query->join('categories', 'categories.id', '=', 'documents.category_id')
+                ->where('categories.code', $categoryFilter)
+            : $query;
 
         $counts = [
-            'categories' => $globalCategories,
-            'newCategories' => $globalNewCategories,
-            'departments' => $scopeForDepartments($allInbox)
-                ->groupBy(fn ($doc) => $doc->department->code)
-                ->map->count(),
-            'newDepartments' => $scopeForDepartments($unreadNew)
-                ->groupBy(fn ($doc) => $doc->department->code)
-                ->map->count(),
+            'categories' => $countByCode($countsBase(), 'categories'),
+            'newCategories' => $countByCode($unreadBase(), 'categories'),
+            'departments' => $countByCode($deptScope($countsBase()), 'departments'),
+            'newDepartments' => $countByCode($deptScope($unreadBase()), 'departments'),
         ];
 
-        $documents = $baseQuery
+        $readIds = \App\Models\DocumentUserRead::where('user_id', $user->id)
+            ->pluck('document_id')
+            ->all();
+
+        // Single fetch of the filtered list (the client groups, searches
+        // and paginates over this set itself — see report note on P-1).
+        // Ordering (category sort order, then newest first) is done in SQL.
+        $documents = Document::with(['category', 'department', 'uploader', 'currentVersion'])
+            ->whereIn('documents.status', $statuses)
+            ->whereIn('documents.department_id', $assignedIds)
             ->when($categoryFilter, function ($q) use ($categoryFilter) {
                 $q->whereHas('category', fn ($sq) => $sq->where('code', $categoryFilter));
             })
             ->when($departmentFilter, function ($q) use ($departmentFilter) {
                 $q->whereHas('department', fn ($sq) => $sq->where('code', $departmentFilter));
             })
-            ->orderByDesc('submitted_at')
+            ->leftJoin('categories', 'categories.id', '=', 'documents.category_id')
+            ->orderByRaw('categories.sort_order IS NULL, categories.sort_order')
+            ->orderByDesc('documents.submitted_at')
+            ->select('documents.*')
             ->get();
 
         foreach ($documents as $doc) {
@@ -84,17 +92,9 @@ class AdminDocumentController extends Controller
         }
 
         // Groups follow the admin-defined category order (Urgent first),
-        // newest submissions first inside each group.
-        $sorted = $documents->sort(function ($a, $b) {
-            $catDiff = ($a->category->sort_order ?? PHP_INT_MAX) <=> ($b->category->sort_order ?? PHP_INT_MAX);
-            if ($catDiff !== 0) {
-                return $catDiff;
-            }
-
-            return ($b->submitted_at?->timestamp ?? 0) <=> ($a->submitted_at?->timestamp ?? 0);
-        });
-
-        $grouped = $sorted->groupBy(fn ($doc) => $doc->category->name);
+        // newest submissions first inside each group — the SQL order above
+        // already guarantees both, so grouping preserves it.
+        $grouped = $documents->groupBy(fn ($doc) => $doc->category->name);
 
         $categories = Category::where('is_active', true)->orderBy('sort_order')->get();
         // Filter dropdown shows only MY departments — old admin can't even pick others.
@@ -216,18 +216,28 @@ class AdminDocumentController extends Controller
                 $document->update(['current_version_id' => $version->id]);
                 \App\Jobs\ScanUploadedDocument::dispatch($version->id);
 
-                // Notify uploaders in the target department.
+                // Notify uploaders in the target department — one bulk insert
+                // instead of a create() per uploader. Notification::insert()
+                // skips model events, so public_id (normally set by the model's
+                // creating hook) and timestamps are filled in explicitly here.
                 $uploaders = \App\Models\User::where('role', 'uploader')->where('is_active', true)
                     ->where('department_id', $deptId)->get();
-                foreach ($uploaders as $uploader) {
-                    \App\Models\Notification::create([
-                        'user_id' => $uploader->id,
-                        'document_id' => $document->id,
-                        'document_version_id' => $version->id,
-                        'type' => 'DOCUMENT_REVIEWED',
-                        'title' => 'New document from admin',
-                        'message' => "{$document->title} was shared with your department.",
-                    ]);
+                $now = now();
+                $rows = $uploaders->map(fn ($uploader) => [
+                    'public_id' => (string) \Illuminate\Support\Str::uuid(),
+                    'user_id' => $uploader->id,
+                    'document_id' => $document->id,
+                    'document_version_id' => $version->id,
+                    'type' => 'DOCUMENT_REVIEWED',
+                    'title' => 'New document from admin',
+                    'message' => "{$document->title} was shared with your department.",
+                    'is_read' => false,
+                    'read_at' => null,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ])->all();
+                if ($rows) {
+                    \App\Models\Notification::insert($rows);
                 }
                 \App\Services\AuditLogService::log('DOCUMENT_BROADCAST', $user->id, $document->id, $version->id, [
                     'title' => $document->title, 'department_id' => $deptId,

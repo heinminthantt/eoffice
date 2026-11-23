@@ -31,17 +31,35 @@ class AdminUserController extends Controller
             $q->where('department_id', (int) $request->query('department_id'));
         }
 
-        // JSON clients (Flutter) get paginated meta; Inertia keeps full list for now.
+        $departments = $this->departmentsWithHolders();
+
+        // Both branches paginate (20/page) and both carry the departments +
+        // holder data: the Flutter users screen needs `departments[].holder`
+        // for its conflict badges whichever envelope it receives. (The JSON
+        // branch previously returned a bare paginator with no departments,
+        // so the conflict UI silently rendered empty over JSON.)
+        $users = $q->paginate(20, ['id', 'public_id', 'name', 'email', 'phone', 'role', 'department_id', 'is_active'])
+            ->appends($request->query());
+
         if ($request->wantsJson()) {
-            $page = $q->paginate(20, ['id', 'public_id', 'name', 'email', 'phone', 'role', 'department_id', 'is_active'])
-                ->appends($request->query());
-            return response()->json($page);
+            return response()->json(array_merge($users->toArray(), [
+                'departments' => $departments,
+            ]));
         }
 
-        $users = $q->get(['id', 'public_id', 'name', 'email', 'phone', 'role', 'department_id', 'is_active']);
+        return Inertia::render('Admin/Users/Index', [
+            'users' => $users,
+            'departments' => $departments,
+        ]);
+    }
 
-        // One holder per department (exclusive) so the client can badge
-        // conflicts and offer hand-overs without extra round-trips.
+    /**
+     * Active departments with their exclusive holder (one admin per
+     * department) so the client can badge conflicts and offer hand-overs
+     * without extra round-trips.
+     */
+    private function departmentsWithHolders()
+    {
         $departments = Department::where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'code']);
         $holders = \Illuminate\Support\Facades\DB::table('admin_department')
             ->join('users', 'users.id', '=', 'admin_department.admin_user_id')
@@ -51,10 +69,7 @@ class AdminUserController extends Controller
             ->keyBy('department_id');
         $departments->each(fn ($d) => $d->setAttribute('holder', $holders->get($d->id)));
 
-        return Inertia::render('Admin/Users/Index', [
-            'users' => $users,
-            'departments' => $departments,
-        ]);
+        return $departments;
     }
 
     public function store(Request $request)

@@ -17,9 +17,13 @@ class ScanUploadedDocument implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public int $tries = 3;
-
+    /**
+     * Bounds the whole scan: worst case inside is a 5s connect + 10s read
+     * against ClamAV, so 60s is generous headroom, not a tightrope.
+     */
     public int $timeout = 60;
+
+    public int $tries = 3;
 
     /** Statuses from which a (re)scan may start. Terminal states are final. */
     private const SCANNABLE = ['QUARANTINED', 'SCANNING'];

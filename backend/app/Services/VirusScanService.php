@@ -31,8 +31,17 @@ class VirusScanService
 
         $command = "SCAN {$scanPath}\n";
         fwrite($socket, $command);
+        // Read timeout: fsockopen's 5s only bounds the CONNECT. Without this,
+        // a hung clamd blocks the scan job (and its worker) forever.
+        stream_set_timeout($socket, 10);
         $response = (string) fgets($socket);
+        $meta = stream_get_meta_data($socket);
         fclose($socket);
+
+        if (!empty($meta['timed_out'])) {
+            Log::warning('ClamAV read timed out, file held in quarantine', ['path' => $scanPath]);
+            return ['status' => 'QUARANTINED', 'threats' => []];
+        }
 
         if ($response === '') {
             Log::warning('ClamAV empty response, file held in quarantine', ['path' => $scanPath]);

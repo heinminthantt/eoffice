@@ -93,6 +93,20 @@ class DocumentController extends Controller
         ]);
     }
 
+    /**
+     * Lightweight filter metadata (categories + departments) in one JSON
+     * response. Replaces the client's old behaviour of fetching the full
+     * paginated GET /documents payload (sometimes several times, via
+     * several fallback paths) just to fill two dropdown lists.
+     */
+    public function meta()
+    {
+        return response()->json([
+            'categories' => Category::where('is_active', true)->orderBy('sort_order')->get(),
+            'departments' => Department::where('is_active', true)->orderBy('sort_order')->get(),
+        ]);
+    }
+
     public function trash(Request $request, Document $document)
     {
         $this->authorize('trash', $document);
@@ -128,7 +142,10 @@ class DocumentController extends Controller
     {
         $this->authorize('deleteForever', $document);
 
-        // Remove stored artifacts so nothing is orphaned on disk
+        // Remove stored artifacts so nothing is orphaned on disk.
+        // Eager-load both relations up front instead of lazy-loading
+        // them one query at a time inside the delete loops.
+        $document->loadMissing(['versions', 'reviews']);
         foreach ($document->versions as $version) {
             Storage::disk('local')->delete($version->storage_path);
         }

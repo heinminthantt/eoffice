@@ -250,18 +250,44 @@ class DocumentRepository {
     throw const FormatException('Unexpected annotations response shape');
   }
 
-  /// Filter metadata for both roles. `GET /documents` (index) returns
-  /// `categories` + `departments` for uploaders and admins alike, while
-  /// `GET /documents/create` 403s for admins (create is uploader-only), which
-  /// left the All-Documents dropdowns permanently empty.
+  /// Filter metadata for both roles: ONE lightweight `GET /documents/meta`
+  /// call (categories + departments together), cached on this repository
+  /// instance. This replaces the old waterfall of up to ~7 full
+  /// `GET /documents` paginated payloads (plus /documents/create and
+  /// /admin/* fallbacks) that were fetched just to fill two dropdowns.
+  ({List<Map<String, dynamic>> categories, List<Map<String, dynamic>> departments})? _metaCache;
+  Future<({List<Map<String, dynamic>> categories, List<Map<String, dynamic>> departments})>? _metaInFlight;
+
+  Future<({List<Map<String, dynamic>> categories, List<Map<String, dynamic>> departments})> _meta() {
+    final cached = _metaCache;
+    if (cached != null) return Future.value(cached);
+    return _metaInFlight ??= _fetchMeta();
+  }
+
+  Future<({List<Map<String, dynamic>> categories, List<Map<String, dynamic>> departments})> _fetchMeta() async {
+    try {
+      final res = await client.get('/documents/meta');
+      final props = DioClient.props(res);
+      final parsed = (
+        categories: govMetaList(props['categories']),
+        departments: govMetaList(props['departments']),
+      );
+      // Only cache a non-empty answer: an empty one usually means an older
+      // backend without the endpoint, where the legacy fallbacks apply.
+      if (parsed.categories.isNotEmpty || parsed.departments.isNotEmpty) {
+        _metaCache = parsed;
+      }
+      return parsed;
+    } finally {
+      _metaInFlight = null;
+    }
+  }
+
   Future<({List<Map<String, dynamic>> categories, List<Map<String, dynamic>> departments})> filterMeta() async {
     try {
-      final res = await client.get('/documents', query: {'page': 1});
-      final props = DioClient.props(res);
-      final cats = govMetaList(props['categories']);
-      final depts = govMetaList(props['departments']);
-      if (cats.isNotEmpty || depts.isNotEmpty) {
-        return (categories: cats, departments: depts);
+      final meta = await _meta();
+      if (meta.categories.isNotEmpty || meta.departments.isNotEmpty) {
+        return meta;
       }
     } catch (_) {}
     // Fallbacks for older backends / partial responses.
@@ -272,6 +298,10 @@ class DocumentRepository {
   }
 
   Future<List<Map<String, dynamic>>> categories() async {
+    try {
+      final meta = await _meta();
+      if (meta.categories.isNotEmpty) return meta.categories;
+    } catch (_) {}
     for (final path in ['/documents', '/documents/create', '/admin/categories']) {
       try {
         final res = await client.get(path, query: {'page': 1});
@@ -281,6 +311,26 @@ class DocumentRepository {
         if (cats.isNotEmpty) return cats;
         // Whole-props unwrap is admin-path only: on /documents it could
         // return the *other* list (departments) for a categories query.
+        if (path.startsWith('/admin')) {
+          final any = govMetaList(props);
+          if (any.isNotEmpty) return any;
+        }
+      } catch (_) {}
+    }
+    return [];
+  }
+
+  Future<List<Map<String, dynamic>>> departments() async {
+    try {
+      final meta = await _meta();
+      if (meta.departments.isNotEmpty) return meta.departments;
+    } catch (_) {}
+    for (final path in ['/documents', '/documents/create', '/admin/departments']) {
+      try {
+        final res = await client.get(path, query: {'page': 1});
+        final props = DioClient.props(res);
+        final depts = govMetaList(props['departments']);
+        if (depts.isNotEmpty) return depts;
         if (path.startsWith('/admin')) {
           final any = govMetaList(props);
           if (any.isNotEmpty) return any;
