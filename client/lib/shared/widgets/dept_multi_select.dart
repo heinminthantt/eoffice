@@ -113,6 +113,29 @@ class _DeptPickerSheetState extends State<_DeptPickerSheet> {
   String _query = '';
   final _search = TextEditingController();
 
+  // Filter result memoised per (query, depts identity): it used to be
+  // recomputed from scratch on every build.
+  String? _visQuery;
+  List<Map<String, dynamic>>? _visDepts;
+  List<Map<String, dynamic>> _visCache = [];
+
+  List<Map<String, dynamic>> get _visible {
+    if (_visQuery != _query || !identical(_visDepts, widget.depts)) {
+      _visQuery = _query;
+      _visDepts = widget.depts;
+      final q = _query.trim().toLowerCase();
+      _visCache = [
+        for (final d in widget.depts)
+          if (govMetaName(d).isNotEmpty &&
+              (q.isEmpty ||
+                  govMetaName(d).toLowerCase().contains(q) ||
+                  govMetaId(d).toLowerCase().contains(q)))
+            d,
+      ];
+    }
+    return _visCache;
+  }
+
   @override
   void dispose() {
     _search.dispose();
@@ -123,15 +146,7 @@ class _DeptPickerSheetState extends State<_DeptPickerSheet> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final t = context.gov;
-    final q = _query.trim().toLowerCase();
-    final visible = [
-      for (final d in widget.depts)
-        if (govMetaName(d).isNotEmpty &&
-            (q.isEmpty ||
-                govMetaName(d).toLowerCase().contains(q) ||
-                govMetaId(d).toLowerCase().contains(q)))
-          d,
-    ];
+    final visible = _visible;
     return Padding(
       padding: const EdgeInsets.all(18),
       child: Column(
@@ -173,7 +188,8 @@ class _DeptPickerSheetState extends State<_DeptPickerSheet> {
                     ),
                   )
                 : ListView.builder(
-                    shrinkWrap: true,
+                    // No shrinkWrap: the Flexible parent already bounds the
+                    // height, so the list scrolls itself and stays lazy.
                     itemCount: visible.length,
                     itemBuilder: (context, i) {
                       final d = visible[i];

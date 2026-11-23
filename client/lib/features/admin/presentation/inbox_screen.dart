@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -22,6 +23,16 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
   String _query = '';
   int _page = 1;
   static const int _perPage = 10;
+  Timer? _debounce;
+
+  // Memoised data-shaping (V-7): flattening the whole inbox and filtering it
+  // used to run inside build() on every rebuild. The flat list is rebuilt
+  // only when _data identity changes; the filtered list only when the query
+  // (or the flat list) changes.
+  Map<String, dynamic>? _flatSource;
+  List<MapEntry<String, Map<String, dynamic>>> _flat = [];
+  String? _visibleQuery;
+  List<MapEntry<String, Map<String, dynamic>>> _visible = [];
 
   @override
   void initState() {
@@ -76,6 +87,19 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
       _query = q;
       _page = 1;
     });
+  }
+
+  // 350ms debounce, matching the document list: previously every keystroke
+  // triggered a whole-page setState and a full re-filter.
+  void _onQueryChanged(String q) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 350), () => _setQuery(q));
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
   }
 
   Future<void> _markAllRead() async {
@@ -136,22 +160,30 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
 
     // Client-side pagination over the flattened groups (backend returns the
     // whole filtered inbox at once). Slice first, then regroup so headers
-    // still render per page.
-    final flat = <MapEntry<String, Map<String, dynamic>>>[
-      for (final e in grouped.entries)
-        for (final d in govAsList(e.value).whereType<Map>().map((m) => Map<String, dynamic>.from(m)))
-          MapEntry(e.key, d),
-    ];
-    // YouTrack-style instant search: title, document number, department.
-    final q = _query.trim().toLowerCase();
-    final visible = q.isEmpty
-        ? flat
-        : flat.where((e) {
-            final d = e.value;
-            final dept = d['department'];
-            final hay = '${d['title'] ?? ''} ${d['document_number'] ?? ''} ${dept is Map ? dept['name'] ?? '' : ''}'.toLowerCase();
-            return hay.contains(q);
-          }).toList();
+    // still render per page. Flatten + filter are memoised (see state).
+    if (!identical(_flatSource, _data)) {
+      _flatSource = _data;
+      _flat = <MapEntry<String, Map<String, dynamic>>>[
+        for (final e in grouped.entries)
+          for (final d in govAsList(e.value).whereType<Map>().map((m) => Map<String, dynamic>.from(m)))
+            MapEntry(e.key, d),
+      ];
+      _visibleQuery = null;
+    }
+    if (_visibleQuery != _query) {
+      _visibleQuery = _query;
+      // YouTrack-style instant search: title, document number, department.
+      final q = _query.trim().toLowerCase();
+      _visible = q.isEmpty
+          ? _flat
+          : _flat.where((e) {
+              final d = e.value;
+              final dept = d['department'];
+              final hay = '${d['title'] ?? ''} ${d['document_number'] ?? ''} ${dept is Map ? dept['name'] ?? '' : ''}'.toLowerCase();
+              return hay.contains(q);
+            }).toList();
+    }
+    final visible = _visible;
     final totalVisible = visible.length;
     final lastPage = (totalVisible / _perPage).ceil().clamp(1, 1 << 30);
     final page = _page.clamp(1, lastPage);
@@ -164,10 +196,12 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
 
     final isWide = MediaQuery.sizeOf(context).width >= GovBreakpoints.mediumMax;
 
-    return RefreshIndicator(
-      color: t.accent,
-      onRefresh: _load,
-      child: CustomScrollView(
+    return ColoredBox(
+      color: t.canvas,
+      child: RefreshIndicator(
+        color: t.accent,
+        onRefresh: _load,
+        child: CustomScrollView(
         slivers: [
           SliverToBoxAdapter(
             child: Column(
@@ -212,7 +246,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                 // YouTrack-style query bar: instant search over the loaded inbox.
                 GovSearchField(
                   hint: 'Search ID, title, department…',
-                  onChanged: _setQuery,
+                  onChanged: _onQueryChanged,
                 ),
                 const SizedBox(height: 12),
                 if (isWide) ...[
@@ -308,7 +342,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
 
           if (!_loading && _error == null)
             if (isWide)
-              SliverToBoxAdapter(child: _ytTable(pageItems))
+              ..._ytTableSlivers(pageItems)
             else
               for (final entry in pageGrouped.entries) ..._groupSlivers(entry.key, entry.value),
 
@@ -329,25 +363,32 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
 
           const SliverToBoxAdapter(child: SizedBox(height: 40)),
         ],
+        ),
       ),
     );
   }
 
   /// YouTrack issue list: one dense table (ID · Summary · Department ·
   /// State · Submitted), instant search above, click a row to review.
-  Widget _ytTable(List<MapEntry<String, Map<String, dynamic>>> items) {
+  /// Header and rows are separate slivers so rows build lazily; the card
+  /// border is split across them like the document table's.
+  List<Widget> _ytTableSlivers(List<MapEntry<String, Map<String, dynamic>>> items) {
     final t = context.gov;
     final headerStyle = TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.7, color: t.ink3);
-    return Container(
-      decoration: BoxDecoration(
-        color: t.surface,
-        border: Border.all(color: t.border),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      clipBehavior: Clip.hardEdge,
-      child: Column(
-        children: [
-          Container(
+    return [
+      SliverToBoxAdapter(
+        child: Container(
+          decoration: BoxDecoration(
+            color: t.surface,
+            border: Border(
+              top: BorderSide(color: t.border),
+              left: BorderSide(color: t.border),
+              right: BorderSide(color: t.border),
+            ),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+          ),
+          clipBehavior: Clip.hardEdge,
+          child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border))),
             child: Row(
@@ -361,16 +402,52 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
               ],
             ),
           ),
-          if (items.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 32),
-              child: Text('No issues match. New submissions land here.', style: TextStyle(color: t.ink2, fontSize: 13)),
-            )
-          else
-            for (var i = 0; i < items.length; i++) _ytRow(items[i].value, i == items.length - 1),
-        ],
+        ),
       ),
-    );
+      if (items.isEmpty)
+        SliverToBoxAdapter(
+          child: Container(
+            decoration: BoxDecoration(
+              color: t.surface,
+              border: Border(
+                left: BorderSide(color: t.border),
+                right: BorderSide(color: t.border),
+                bottom: BorderSide(color: t.border),
+              ),
+              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(8)),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 32),
+              child: Center(
+                child: Text('No issues match. New submissions land here.', style: TextStyle(color: t.ink2, fontSize: 13)),
+              ),
+            ),
+          ),
+        )
+      else
+        SliverList.builder(
+          itemCount: items.length,
+          itemBuilder: (context, i) {
+            final last = i == items.length - 1;
+            return Container(
+              decoration: BoxDecoration(
+                color: t.surface,
+                border: Border(
+                  left: BorderSide(color: t.border),
+                  right: BorderSide(color: t.border),
+                  bottom: last ? BorderSide(color: t.border) : BorderSide.none,
+                ),
+              ),
+              child: ClipRRect(
+                borderRadius: last
+                    ? const BorderRadius.vertical(bottom: Radius.circular(8))
+                    : BorderRadius.zero,
+                child: _ytRow(items[i].value, last),
+              ),
+            );
+          },
+        ),
+    ];
   }
 
   Widget _ytRow(Map<String, dynamic> doc, bool last) {

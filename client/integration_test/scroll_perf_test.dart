@@ -91,6 +91,8 @@ void main() {
 
     final missed =
         builds.where((d) => d > 16.6).length + rasters.where((d) => d > 16.6).length;
+    final totalFrames = builds.length + rasters.length;
+    final overFraction = totalFrames == 0 ? 0.0 : missed / totalFrames;
     // ignore: avoid_print
     print('PERF_JSON: frames=${builds.length} '
         'avgBuild=${avg(builds).toStringAsFixed(2)}ms '
@@ -100,5 +102,12 @@ void main() {
         'p90Raster=${pct(rasters, 0.9).toStringAsFixed(2)}ms '
         'p99Raster=${pct(rasters, 0.99).toStringAsFixed(2)}ms '
         'overBudget=$missed');
+
+    // Frame budget (spec Phase 1): under 5% of sampled build+raster events
+    // may exceed the 16.6ms frame deadline during scripted inbox flings.
+    expect(totalFrames, greaterThan(0), reason: 'no frames were sampled');
+    expect(overFraction, lessThan(0.05),
+        reason: 'frame budget exceeded: ${(overFraction * 100).toStringAsFixed(1)}% '
+            'of frames over 16.6ms (budget 5%)');
   }, timeout: const Timeout(Duration(minutes: 10)));
 }

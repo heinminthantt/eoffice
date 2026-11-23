@@ -53,9 +53,17 @@ class _DocumentDetailScreenState extends ConsumerState<DocumentDetailScreen> {
       });
       // GET /documents/:id marks this doc's notifications read server-side —
       // refresh badges so Alerts/Inbox drop by one instead of going stale.
-      ref.invalidate(notifPropsProvider);
-      ref.invalidate(notifProvider);
-      ref.invalidate(unreadCountProvider);
+      // Deferred past the route transition: invalidating here rebuilt the
+      // whole shell (sidebar, badges, content) mid-fade and visibly hitched
+      // the incoming page.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Future.delayed(const Duration(milliseconds: 300), () {
+          if (!mounted) return;
+          ref.invalidate(notifPropsProvider);
+          ref.invalidate(notifProvider);
+          ref.invalidate(unreadCountProvider);
+        });
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = e.toString());
@@ -314,10 +322,12 @@ class _DocumentDetailScreenState extends ConsumerState<DocumentDetailScreen> {
       ],
     );
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: 40),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return ColoredBox(
+      color: t.canvas,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.only(bottom: 40),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Flat back affordance + breadcrumb
           Row(
@@ -328,14 +338,21 @@ class _DocumentDetailScreenState extends ConsumerState<DocumentDetailScreen> {
                 child: InkWell(
                   onTap: () => context.go('/documents'),
                   borderRadius: BorderRadius.circular(6),
-                  child: Container(
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(
-                      border: Border.all(color: t.border),
-                      borderRadius: BorderRadius.circular(6),
+                  // 44px tap target around the unchanged 30px visual box.
+                  child: SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: Center(
+                      child: Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          border: Border.all(color: t.border),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Icon(Icons.chevron_left_rounded, color: t.ink2, size: 20),
+                      ),
                     ),
-                    child: Icon(Icons.chevron_left_rounded, color: t.ink2, size: 20),
                   ),
                 ),
               ),
@@ -397,6 +414,7 @@ class _DocumentDetailScreenState extends ConsumerState<DocumentDetailScreen> {
           // Upload New Version Modal mirroring Documents/Show.vue:132-146
           if (_showVersionModal) _buildVersionModal(),
         ],
+        ),
       ),
     );
   }

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/di/providers.dart';
 import '../../core/theme/gov_theme.dart';
-import '../../l10n/app_localizations.dart';
 
 /// EN ⇄ MY toggle. One tap flips [localeProvider] and every localized
 /// widget rebuilds; the choice persists across restarts.
@@ -13,7 +12,6 @@ class LangToggle extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final code = ref.watch(localeProvider);
-    final l10n = AppLocalizations.of(context)!;
     final t = context.gov;
     return InkWell(
       onTap: () => ref.read(localeProvider.notifier).toggle(),
@@ -29,14 +27,13 @@ class LangToggle extends ConsumerWidget {
           children: [
             Icon(Icons.translate_rounded, size: 14, color: t.ink3),
             const SizedBox(width: 4),
+            // One label only: the language a tap switches TO. Previously the
+            // target label and the current language's name rendered side by
+            // side ("မြန်မာ English"), which read as two languages at once.
             Text(
               code == 'en' ? 'မြန်မာ' : 'EN',
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: t.ink2),
             ),
-            if (!compact) ...[
-              const SizedBox(width: 4),
-              Text(l10n.langName, style: TextStyle(fontSize: 11, color: t.ink3)),
-            ],
           ],
         ),
       ),

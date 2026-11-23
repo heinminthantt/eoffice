@@ -182,10 +182,12 @@ class _DocumentListScreenState extends ConsumerState<DocumentListScreen> {
         _search.isNotEmpty || _status.isNotEmpty || _categoryId.isNotEmpty || _departmentId.isNotEmpty;
     final isTrash = _status == 'TRASH';
 
-    return RefreshIndicator(
-      color: t.accent,
-      onRefresh: _load,
-      child: CustomScrollView(
+    return ColoredBox(
+      color: t.canvas,
+      child: RefreshIndicator(
+        color: t.accent,
+        onRefresh: _load,
+        child: CustomScrollView(
         slivers: [
           SliverToBoxAdapter(
             child: Column(
@@ -334,10 +336,14 @@ class _DocumentListScreenState extends ConsumerState<DocumentListScreen> {
               ),
             )
           else if (MediaQuery.sizeOf(context).width >= GovBreakpoints.mediumMax)
-            // Desktop: YouTrack-style dense table instead of cards.
-            SliverToBoxAdapter(child: _docTable(isTrash))
+            // Desktop: YouTrack-style dense table instead of cards, built as
+            // a header sliver + lazy row slivers (was one eager Column).
+            ..._docTableSlivers(isTrash)
           else
             // Lazy list: only visible rows are built = smooth on big inboxes.
+            // No itemExtent: GovDocTile height varies with text scaling and
+            // the trash variant's trailing actions, so a fixed extent would
+            // clip or overlap rows.
             SliverList.builder(
               itemCount: _docs.length,
               itemBuilder: (context, i) {
@@ -410,41 +416,75 @@ class _DocumentListScreenState extends ConsumerState<DocumentListScreen> {
             ),
           const SliverToBoxAdapter(child: SizedBox(height: 40)),
         ],
+        ),
       ),
     );
   }
 
   /// Dense issue table for desktop: ID · Title · Department · State ·
   /// Updated, click a row to open. Trash adds an actions column.
-  Widget _docTable(bool isTrash) {
+  /// Header and rows are separate slivers so rows build lazily; the card
+  /// border is split across them (top+sides on the header, sides on rows,
+  /// bottom on the last row) to keep the old single-container look.
+  List<Widget> _docTableSlivers(bool isTrash) {
+    return [
+      SliverToBoxAdapter(child: _docTableHeader(isTrash)),
+      SliverList.builder(
+        itemCount: _docs.length,
+        itemBuilder: (context, i) =>
+            _docTableRow(_docs[i], isTrash, i == _docs.length - 1),
+      ),
+    ];
+  }
+
+  Widget _docTableHeader(bool isTrash) {
     final t = context.gov;
     final headerStyle = TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.7, color: t.ink3);
     return Container(
       decoration: BoxDecoration(
         color: t.surface,
-        border: Border.all(color: t.border),
-        borderRadius: BorderRadius.circular(8),
+        border: Border(
+          top: BorderSide(color: t.border),
+          left: BorderSide(color: t.border),
+          right: BorderSide(color: t.border),
+        ),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
       ),
       clipBehavior: Clip.hardEdge,
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border))),
-            child: Row(
-              children: [
-                SizedBox(width: 150, child: Text(AppLocalizations.of(context)!.idH, style: headerStyle)),
-                Expanded(flex: 5, child: Text(AppLocalizations.of(context)!.titleH, style: headerStyle)),
-                Expanded(flex: 2, child: Text(AppLocalizations.of(context)!.deptH, style: headerStyle)),
-                Expanded(flex: 2, child: Text(AppLocalizations.of(context)!.stateH, style: headerStyle)),
-                SizedBox(width: 100, child: Text(AppLocalizations.of(context)!.updatedH, style: headerStyle, textAlign: TextAlign.right)),
-                if (isTrash) const SizedBox(width: 150),
-                const SizedBox(width: 36),
-              ],
-            ),
-          ),
-          for (var i = 0; i < _docs.length; i++) _docRow(_docs[i], isTrash, i == _docs.length - 1),
-        ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border))),
+        child: Row(
+          children: [
+            SizedBox(width: 150, child: Text(AppLocalizations.of(context)!.idH, style: headerStyle)),
+            Expanded(flex: 5, child: Text(AppLocalizations.of(context)!.titleH, style: headerStyle)),
+            Expanded(flex: 2, child: Text(AppLocalizations.of(context)!.deptH, style: headerStyle)),
+            Expanded(flex: 2, child: Text(AppLocalizations.of(context)!.stateH, style: headerStyle)),
+            SizedBox(width: 100, child: Text(AppLocalizations.of(context)!.updatedH, style: headerStyle, textAlign: TextAlign.right)),
+            if (isTrash) const SizedBox(width: 150),
+            const SizedBox(width: 36),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _docTableRow(DocumentModel doc, bool isTrash, bool last) {
+    final t = context.gov;
+    return Container(
+      decoration: BoxDecoration(
+        color: t.surface,
+        border: Border(
+          left: BorderSide(color: t.border),
+          right: BorderSide(color: t.border),
+          bottom: last ? BorderSide(color: t.border) : BorderSide.none,
+        ),
+      ),
+      child: ClipRRect(
+        borderRadius: last
+            ? const BorderRadius.vertical(bottom: Radius.circular(8))
+            : BorderRadius.zero,
+        child: _docRow(doc, isTrash, last),
       ),
     );
   }

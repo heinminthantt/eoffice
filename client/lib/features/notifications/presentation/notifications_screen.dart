@@ -47,140 +47,163 @@ class NotificationsScreen extends ConsumerWidget {
     final async = ref.watch(notifProvider);
     final t = context.gov;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: 40),
-      child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        GovPageHeader(
-          title: 'Notifications',
-          subtitle: 'Reviews, returns, and updates.',
-          action: GovButton.secondary(
-            onPressed: () => _markAll(ref),
-            child: Text(AppLocalizations.of(context)!.markAllReadB),
+    // One CustomScrollView: previously a shrinkWrap ListView.separated sat
+    // inside a SingleChildScrollView, forcing every item to build and lay
+    // out up front. Items are now a lazy SliverList; the card border is
+    // drawn per item (top on the first, sides on all, bottom on each —
+    // doubling as the old 1px separator).
+    return ColoredBox(
+      color: t.canvas,
+      child: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                GovPageHeader(
+                  title: 'Notifications',
+                  subtitle: 'Reviews, returns, and updates.',
+                  action: GovButton.secondary(
+                    onPressed: () => _markAll(ref),
+                    child: Text(AppLocalizations.of(context)!.markAllReadB),
+                  ),
+                ),
+                const SizedBox(height: 18),
+              ],
+            ),
+          ),
+          async.when<Widget>(
+            loading: () => const SliverToBoxAdapter(child: GovListSkeleton(rows: 4)),
+            error: (e, _) => SliverToBoxAdapter(
+              child: GovErrorView(message: e.toString(), onRetry: () => ref.refresh(notifProvider)),
+            ),
+            data: (list) {
+              if (list.isEmpty) {
+                return const SliverToBoxAdapter(
+                  child: GovEmptyState(
+                    icon: Icons.notifications_none_rounded,
+                    title: 'No notifications',
+                    subtitle: 'You’re all caught up. New activity will appear here.',
+                  ),
+                );
+              }
+              return SliverList.builder(
+                itemCount: list.length,
+                itemBuilder: (ctx, i) => _item(context, ref, list[i],
+                    first: i == 0, last: i == list.length - 1),
+              );
+            },
+          ),
+          const SliverToBoxAdapter(child: SizedBox(height: 40)),
+        ],
+      ),
+    );
+  }
+
+  Widget _item(BuildContext context, WidgetRef ref, NotificationItem n,
+      {required bool first, required bool last}) {
+    final t = context.gov;
+    final isUnread = !n.isRead;
+
+    return ClipRRect(
+      borderRadius: BorderRadius.vertical(
+        top: first ? const Radius.circular(8) : Radius.zero,
+        bottom: last ? const Radius.circular(8) : Radius.zero,
+      ),
+      child: Container(
+        decoration: BoxDecoration(
+          color: t.surface,
+          border: Border(
+            left: BorderSide(color: t.border),
+            right: BorderSide(color: t.border),
+            top: first ? BorderSide(color: t.border) : BorderSide.none,
+            bottom: BorderSide(color: t.border),
           ),
         ),
-        const SizedBox(height: 18),
-
-        // Notifications List Card
-        async.when(
-          loading: () => const GovListSkeleton(rows: 4),
-          error: (e, _) => GovErrorView(message: e.toString(), onRetry: () => ref.refresh(notifProvider)),
-          data: (list) {
-            if (list.isEmpty) {
-              return const GovEmptyState(
-                icon: Icons.notifications_none_rounded,
-                title: 'No notifications',
-                subtitle: 'You’re all caught up. New activity will appear here.',
-              );
-            }
-
-            return Container(
-              decoration: BoxDecoration(
-                color: t.surface,
-                border: Border.all(color: t.border),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              clipBehavior: Clip.hardEdge,
-              child: ListView.separated(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: list.length,
-                separatorBuilder: (_, __) => Divider(height: 1, color: t.border),
-                itemBuilder: (ctx, i) {
-                  final n = list[i];
-                  final isUnread = !n.isRead;
-
-                  return Material(
-                    color: isUnread ? t.accentSoft : Colors.transparent,
-                    child: InkWell(
-                    onTap: n.documentPublicId != null ? () => _openNotification(context, ref, n) : null,
-                    child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    child: Row(
+        child: Material(
+          color: isUnread ? t.accentSoft : Colors.transparent,
+          child: InkWell(
+            onTap: n.documentPublicId != null ? () => _openNotification(context, ref, n) : null,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  if (isUnread) ...[
-                                    Container(
-                                      width: 7,
-                                      height: 7,
-                                      decoration: BoxDecoration(
-                                        color: t.accent,
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                  ],
-                                  Expanded(
-                                    child: Text(
-                                      n.title,
-                                      style: TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: isUnread ? FontWeight.w600 : FontWeight.w500,
-                                        color: isUnread ? t.ink : t.ink2,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                n.message,
-                                style: TextStyle(fontSize: 12.5, color: t.ink2),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                _formatDate(n.createdAt),
-                                style: TextStyle(fontSize: 11, color: t.ink3),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 16),
                         Row(
                           children: [
-                            if (n.documentPublicId != null) ...[
-                              InkWell(
-                                onTap: () => _openNotification(context, ref, n),
-                                child: Text(
-                                  AppLocalizations.of(context)!.viewB,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: t.accentDeep,
-                                    decoration: TextDecoration.underline,
-                                  ),
+                            if (isUnread) ...[
+                              Container(
+                                width: 7,
+                                height: 7,
+                                decoration: BoxDecoration(
+                                  color: t.accent,
+                                  shape: BoxShape.circle,
                                 ),
                               ),
-                              const SizedBox(width: 12),
+                              const SizedBox(width: 8),
                             ],
-                            if (isUnread)
-                              InkWell(
-                                onTap: () => _markRead(ref, n),
-                                child: Text(
-                                  AppLocalizations.of(context)!.markReadB,
-                                  style: TextStyle(fontSize: 12.5, color: t.ink3),
+                            Expanded(
+                              child: Text(
+                                n.title,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: isUnread ? FontWeight.w600 : FontWeight.w500,
+                                  color: isUnread ? t.ink : t.ink2,
                                 ),
                               ),
+                            ),
                           ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          n.message,
+                          style: TextStyle(fontSize: 12.5, color: t.ink2),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          _formatDate(n.createdAt),
+                          style: TextStyle(fontSize: 11, color: t.ink3),
                         ),
                       ],
                     ),
-                    ),
                   ),
-                  );
-                },
+                  const SizedBox(width: 16),
+                  Row(
+                    children: [
+                      if (n.documentPublicId != null) ...[
+                        InkWell(
+                          onTap: () => _openNotification(context, ref, n),
+                          child: Text(
+                            AppLocalizations.of(context)!.viewB,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: t.accentDeep,
+                              decoration: TextDecoration.underline,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                      ],
+                      if (isUnread)
+                        InkWell(
+                          onTap: () => _markRead(ref, n),
+                          child: Text(
+                            AppLocalizations.of(context)!.markReadB,
+                            style: TextStyle(fontSize: 12.5, color: t.ink3),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
               ),
-            );
-          },
+            ),
+          ),
         ),
-      ],
       ),
     );
   }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -18,7 +19,9 @@ class UsersScreen extends ConsumerStatefulWidget {
 
 class _UsersScreenState extends ConsumerState<UsersScreen> {
   List<Map<String, dynamic>> _users = [];
+  List<Map<String, dynamic>> _admins = [];
   List<Map<String, dynamic>> _depts = [];
+  Timer? _searchDebounce;
   bool _loading = true;
   String? _flash, _error;
   final _search = TextEditingController();
@@ -46,11 +49,19 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _name.dispose();
     _email.dispose();
     _password.dispose();
     _search.dispose();
     super.dispose();
+  }
+
+  // Search used to reload from the network on every keystroke; debounce it
+  // like the document list (350ms).
+  void _onSearchChanged(String _) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 350), _load);
   }
 
   Future<void> _load() async {
@@ -88,6 +99,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
       }
       setState(() {
         _users = list;
+        _admins = list.where((u) => (u['role'] ?? '') == 'admin').toList();
         _depts = depts;
         if (_homeDeptId == null && depts.isNotEmpty) {
           _homeDeptId = govMetaId(depts.first);
@@ -200,32 +212,41 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final admins = _users.where((u) => (u['role'] ?? '') == 'admin').toList();
+    final admins = _admins;
     final visibleAdmins = _selectedAdminId == null
         ? admins
         : admins.where((a) => a['id'].toString() == _selectedAdminId).toList();
-    return RefreshIndicator(
-      color: context.gov.accent,
-      onRefresh: _load,
-      child: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                GovPageHeader(
-                  title: AppLocalizations.of(context)!.usersT,
-                  subtitle: _users.isEmpty ? AppLocalizations.of(context)!.accountsSub : AppLocalizations.of(context)!.accountsN(_users.length),
-                ),
-                const SizedBox(height: 14),
-                if (_flash != null)
-                  _Banner(text: _flash!, ok: true, onClose: () => setState(() => _flash = null)),
-                if (_error != null)
-                  _Banner(text: _error!, ok: false, onClose: () => setState(() => _error = null)),
-                if (_loading && _users.isEmpty)
-                  const GovListSkeleton(rows: 4)
-                else ...[
-                  _CreateCard(
+    final showSkeleton = _loading && _users.isEmpty;
+    return ColoredBox(
+      color: context.gov.canvas,
+      child: RefreshIndicator(
+        color: context.gov.accent,
+        onRefresh: _load,
+        child: CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  GovPageHeader(
+                    title: AppLocalizations.of(context)!.usersT,
+                    subtitle: _users.isEmpty ? AppLocalizations.of(context)!.accountsSub : AppLocalizations.of(context)!.accountsN(_users.length),
+                  ),
+                  const SizedBox(height: 14),
+                  if (_flash != null)
+                    _Banner(text: _flash!, ok: true, onClose: () => setState(() => _flash = null)),
+                  if (_error != null)
+                    _Banner(text: _error!, ok: false, onClose: () => setState(() => _error = null)),
+                  if (showSkeleton) const GovListSkeleton(rows: 4),
+                ],
+              ),
+            ),
+            if (!showSkeleton) ...[
+              SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _CreateCard(
                     name: _name,
                     email: _email,
                     password: _password,
@@ -266,7 +287,22 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                     onChanged: (v) => setState(() => _selectedAdminId = v),
                   ),
                   const SizedBox(height: 10),
-                  for (final a in visibleAdmins) _AssignmentCard(
+                ],
+              ),
+            ),
+            if (admins.isEmpty)
+              SliverToBoxAdapter(
+                child: Text(AppLocalizations.of(context)!.noAdmins,
+                    style: TextStyle(fontSize: 13, color: context.gov.ink2)),
+              )
+            else
+              // Lazy: assignment cards build only when scrolled into view
+              // (previously every card was built in one eager Column).
+              SliverList.builder(
+                itemCount: visibleAdmins.length,
+                itemBuilder: (context, i) {
+                  final a = visibleAdmins[i];
+                  return _AssignmentCard(
                     admin: a,
                     depts: _depts,
                     draft: _drafts[a['id'].toString()] ?? {},
@@ -286,16 +322,20 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                       if (!s.remove(id)) s.add(id);
                     }),
                     onSave: () => _saveAssignments(a),
-                  ),
-                  if (admins.isEmpty)
-                    Text(AppLocalizations.of(context)!.noAdmins, style: TextStyle(fontSize: 13, color: context.gov.ink2)),
+                  );
+                },
+              ),
+            SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   const SizedBox(height: 20),
                   GovSectionLabel(AppLocalizations.of(context)!.allAccs),
                   const SizedBox(height: 10),
                   GovSearchField(
                     hint: 'Search name / email / phone',
                     controller: _search,
-                    onChanged: (_) => _load(),
+                    onChanged: _onSearchChanged,
                   ),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
@@ -313,19 +353,27 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                     },
                   ),
                   const SizedBox(height: 10),
-                  for (final u in _users) _UserTile(
-                    user: u,
-                    access: _accessLabel(u),
-                    onToggle: () => _toggleActive(u),
-                    onEdit: () => _editAccount(u),
-                    onVpn: () => _vpnDialog(u),
-                  ),
                 ],
-              ],
+              ),
             ),
-          ),
-          const SliverToBoxAdapter(child: SizedBox(height: 40)),
-        ],
+            // Lazy user tiles, same reasoning as the assignment cards.
+            SliverList.builder(
+              itemCount: _users.length,
+              itemBuilder: (context, i) {
+                final u = _users[i];
+                return _UserTile(
+                  user: u,
+                  access: _accessLabel(u),
+                  onToggle: () => _toggleActive(u),
+                  onEdit: () => _editAccount(u),
+                  onVpn: () => _vpnDialog(u),
+                );
+              },
+            ),
+            ],
+            const SliverToBoxAdapter(child: SizedBox(height: 40)),
+          ],
+        ),
       ),
     );
   }
