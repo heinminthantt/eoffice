@@ -8,6 +8,42 @@ abstract class PdfEngine {
   Future<ui.Size> pageSize(PdfDocumentHandle doc, int pageNumber);
   Future<Uint8List> flatten(Uint8List originalBytes, List<AnnotationStroke> annotations);
   Future<void> close(PdfDocumentHandle doc);
+
+  /// The document's outline (bookmark) tree. Empty when the PDF has no
+  /// outline — common for scanned files; callers must show an honest
+  /// empty state, never invented entries.
+  Future<List<PdfOutlineItem>> loadOutline(PdfDocumentHandle doc);
+
+  /// All hits for [query] on one page (case-insensitive), in reading
+  /// order. Empty when the page has no text layer (e.g. a scan).
+  Future<List<PdfSearchHit>> searchPage(PdfDocumentHandle doc, int pageNumber, String query);
+}
+
+/// One outline (bookmark) entry, engine-neutral.
+class PdfOutlineItem {
+  final String title;
+
+  /// 1-based destination page, or null when the entry is a grouping
+  /// node or its destination could not be resolved to a page.
+  final int? pageNumber;
+  final List<PdfOutlineItem> children;
+
+  const PdfOutlineItem({required this.title, this.pageNumber, this.children = const []});
+}
+
+/// One text-search hit on a page.
+class PdfSearchHit {
+  /// Character indices into the page's extracted full text.
+  final int start;
+  final int end;
+
+  /// The hit's line fragments in PDF points with a TOP-LEFT origin
+  /// (y grows downward), ready to scale into widget coordinates.
+  /// PDFium's native rects use a bottom-left origin; the engine
+  /// implementation converts them so callers never see that.
+  final List<ui.Rect> rects;
+
+  const PdfSearchHit({required this.start, required this.end, required this.rects});
 }
 
 class PdfDocumentHandle {

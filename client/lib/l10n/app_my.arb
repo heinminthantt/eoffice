@@ -544,6 +544,43 @@
   "actionH": "လုပ်ဆောင်ချက်များ",
   "manageCatsSub": "စာရွက်စာတမ်းများကို အမျိုးအစားအလိုက် ခွဲခြားသတ်မှတ်ခြင်း။",
   "manageDeptsSub": "ဝင်ရောက်လာသော စာရွက်စာတမ်းများကို စစ်ဆေးရမည့် ဌာနများ။",
+  "navThumbnails": "စာမျက်နှာ ပုံငယ်များ",
+  "navOutline": "အကြောင်းအရာ စာရင်း",
+  "navSearch": "စာတမ်းထဲမှာ ရှာရန်",
+  "navDisplay": "ပြသမှု ရွေးချယ်စရာများ",
+  "outlineTitle": "အကြောင်းအရာ စာရင်း",
+  "outlineEmpty": "ဒီစာတမ်းမှာ အကြောင်းအရာ စာရင်း မရှိပါ။",
+  "searchHintPdf": "စာသား ရှာရန်…",
+  "searchNoResults": "တွေ့ရှိချက် မရှိပါ",
+  "searchCount": "{current} / {count}",
+  "@searchCount": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchNext": "နောက် တွေ့ရှိချက်",
+  "searchPrev": "ရှေ့ တွေ့ရှိချက်",
+  "searchClose": "ရှာဖွေမှု ပိတ်ရန်",
+  "fitWidth": "အကျယ်နှင့် ကိုက်ညီအောင်",
+  "fitPage": "စာမျက်နှာ တစ်ခုလုံး ကိုက်ညီအောင်",
+  "nightMode": "ညပုံစံ",
+  "nightModeNote": "ပြသမှုသာ ဖြစ်ပြီး စာတမ်းကို မပြောင်းလဲပါ။",
+  "pageOfN": "စာမျက်နှာ {page} / {total}",
+  "@pageOfN": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "vpnTitle": "VPN အသုံးပြုခွင့်",
   "vpnCanConnect": "ချိတ်ဆက်နိုင်သည်",
   "vpnCannotConnect": "မချိတ်ဆက်နိုင်သေးပါ",

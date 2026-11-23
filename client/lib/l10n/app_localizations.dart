@@ -2222,6 +2222,107 @@ abstract class AppLocalizations {
   /// **'Departments that review incoming documents.'**
   String get manageDeptsSub;
 
+  /// No description provided for @navThumbnails.
+  ///
+  /// In en, this message translates to:
+  /// **'Page thumbnails'**
+  String get navThumbnails;
+
+  /// No description provided for @navOutline.
+  ///
+  /// In en, this message translates to:
+  /// **'Outline'**
+  String get navOutline;
+
+  /// No description provided for @navSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search in document'**
+  String get navSearch;
+
+  /// No description provided for @navDisplay.
+  ///
+  /// In en, this message translates to:
+  /// **'Display options'**
+  String get navDisplay;
+
+  /// No description provided for @outlineTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Outline'**
+  String get outlineTitle;
+
+  /// No description provided for @outlineEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'This document has no outline.'**
+  String get outlineEmpty;
+
+  /// No description provided for @searchHintPdf.
+  ///
+  /// In en, this message translates to:
+  /// **'Search text…'**
+  String get searchHintPdf;
+
+  /// No description provided for @searchNoResults.
+  ///
+  /// In en, this message translates to:
+  /// **'No matches'**
+  String get searchNoResults;
+
+  /// No description provided for @searchCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{current} / {count}'**
+  String searchCount(int current, int count);
+
+  /// No description provided for @searchNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next match'**
+  String get searchNext;
+
+  /// No description provided for @searchPrev.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous match'**
+  String get searchPrev;
+
+  /// No description provided for @searchClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close search'**
+  String get searchClose;
+
+  /// No description provided for @fitWidth.
+  ///
+  /// In en, this message translates to:
+  /// **'Fit width'**
+  String get fitWidth;
+
+  /// No description provided for @fitPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Fit page'**
+  String get fitPage;
+
+  /// No description provided for @nightMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Night mode'**
+  String get nightMode;
+
+  /// No description provided for @nightModeNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Display only. The document is not changed.'**
+  String get nightModeNote;
+
+  /// No description provided for @pageOfN.
+  ///
+  /// In en, this message translates to:
+  /// **'Page {page} of {total}'**
+  String pageOfN(int page, int total);
   /// No description provided for @vpnTitle.
   ///
   /// In en, this message translates to:

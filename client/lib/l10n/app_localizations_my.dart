@@ -1167,6 +1167,60 @@ class AppLocalizationsMy extends AppLocalizations {
       'ဝင်ရောက်လာသော စာရွက်စာတမ်းများကို စစ်ဆေးရမည့် ဌာနများ။';
 
   @override
+  String get navThumbnails => 'စာမျက်နှာ ပုံငယ်များ';
+
+  @override
+  String get navOutline => 'အကြောင်းအရာ စာရင်း';
+
+  @override
+  String get navSearch => 'စာတမ်းထဲမှာ ရှာရန်';
+
+  @override
+  String get navDisplay => 'ပြသမှု ရွေးချယ်စရာများ';
+
+  @override
+  String get outlineTitle => 'အကြောင်းအရာ စာရင်း';
+
+  @override
+  String get outlineEmpty => 'ဒီစာတမ်းမှာ အကြောင်းအရာ စာရင်း မရှိပါ။';
+
+  @override
+  String get searchHintPdf => 'စာသား ရှာရန်…';
+
+  @override
+  String get searchNoResults => 'တွေ့ရှိချက် မရှိပါ';
+
+  @override
+  String searchCount(int current, int count) {
+    return '$current / $count';
+  }
+
+  @override
+  String get searchNext => 'နောက် တွေ့ရှိချက်';
+
+  @override
+  String get searchPrev => 'ရှေ့ တွေ့ရှိချက်';
+
+  @override
+  String get searchClose => 'ရှာဖွေမှု ပိတ်ရန်';
+
+  @override
+  String get fitWidth => 'အကျယ်နှင့် ကိုက်ညီအောင်';
+
+  @override
+  String get fitPage => 'စာမျက်နှာ တစ်ခုလုံး ကိုက်ညီအောင်';
+
+  @override
+  String get nightMode => 'ညပုံစံ';
+
+  @override
+  String get nightModeNote => 'ပြသမှုသာ ဖြစ်ပြီး စာတမ်းကို မပြောင်းလဲပါ။';
+
+  @override
+  String pageOfN(int page, int total) {
+    return 'စာမျက်နှာ $page / $total';
+  }
+  @override
   String get vpnTitle => 'VPN အသုံးပြုခွင့်';
 
   @override

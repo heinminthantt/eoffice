@@ -10,7 +10,9 @@ import '../../../../core/theme/gov_theme.dart';
 import '../../../../../l10n/app_localizations.dart';
 import '../../logic/pdf_viewer_controller.dart';
 import '../../logic/annotation_controller.dart';
+import '../../logic/page_layout.dart';
 import 'pdf_annotation_painter.dart';
+import 'search_highlight_painter.dart';
 import '../../../../core/pdf/pdf_engine.dart';
 
 /// Programmatic pan that never throws when the view isn't laid out yet.
@@ -19,11 +21,33 @@ void _jumpTo(ScrollController c, double value) {
   c.jumpTo(value.clamp(0.0, c.position.maxScrollExtent).toDouble());
 }
 
+/// Colour-inversion filter for night reading. Applied ONLY to the
+/// rendered page bitmap — annotations keep their true colours and
+/// the document itself is never changed (display filter only).
+const ColorFilter _nightModeFilter = ColorFilter.matrix(<double>[
+  -1, 0, 0, 0, 255, //
+  0, -1, 0, 0, 255, //
+  0, 0, -1, 0, 255, //
+  0, 0, 0, 1, 0, //
+]);
+
 class PdfPageView extends ConsumerStatefulWidget {
   final int pageNumber; // 1-based
   final bool editable;
   final ScrollController? verticalController;
   final GlobalKey? listKey;
+
+  /// Night reading: invert the page bitmap's colours (display only).
+  final bool nightMode;
+
+  /// Fit-page display mode: cap the page width so the whole page
+  /// fits inside [availableHeight] of list space.
+  final bool fitPage;
+  final double? availableHeight;
+
+  /// Search hits on this page and which of them is the current one.
+  final List<PdfSearchHit> searchHits;
+  final int? activeHitIndex;
 
   const PdfPageView({
     super.key,
@@ -31,6 +55,11 @@ class PdfPageView extends ConsumerStatefulWidget {
     this.editable = true,
     this.verticalController,
     this.listKey,
+    this.nightMode = false,
+    this.fitPage = false,
+    this.availableHeight,
+    this.searchHits = const [],
+    this.activeHitIndex,
   });
 
   @override
@@ -213,9 +242,14 @@ class _PdfPageViewState extends ConsumerState<PdfPageView> {
 
     return LayoutBuilder(
       builder: (ctx, constraints) {
-        final baseW =
-            constraints.maxWidth > 800 ? 760.0 : constraints.maxWidth - 24;
-        final w = (baseW * zoom).clamp(240.0, 3200.0);
+        // Width math lives in page_layout.dart, shared with the
+        // screen's navigation offsets so the two can never disagree.
+        final w = pdfEffectivePageWidth(
+          _pdfSize,
+          listWidth: constraints.maxWidth,
+          zoom: zoom,
+          fitHeightBudget: widget.fitPage ? widget.availableHeight : null,
+        );
         final h = w * _pdfSize.height / _pdfSize.width;
         final widgetSize = Size(w, h);
         final viewportW = constraints.maxWidth;
@@ -256,12 +290,22 @@ class _PdfPageViewState extends ConsumerState<PdfPageView> {
                           // ponytail: isolated repaint — inking must not
                           // re-composite the multi-MB bitmap every frame.
                           RepaintBoundary(
-                            child: RawImage(
-                              image: _image,
-                              fit: BoxFit.fill,
-                              width: w,
-                              height: h,
-                            ),
+                            child: widget.nightMode
+                                ? ColorFiltered(
+                                    colorFilter: _nightModeFilter,
+                                    child: RawImage(
+                                      image: _image,
+                                      fit: BoxFit.fill,
+                                      width: w,
+                                      height: h,
+                                    ),
+                                  )
+                                : RawImage(
+                                    image: _image,
+                                    fit: BoxFit.fill,
+                                    width: w,
+                                    height: h,
+                                  ),
                           )
                         else if (_error != null)
                           Center(
@@ -301,6 +345,21 @@ class _PdfPageViewState extends ConsumerState<PdfPageView> {
                         else
                           Center(
                             child: CircularProgressIndicator(color: context.gov.accent),
+                          ),
+
+                        if (_image != null && widget.searchHits.isNotEmpty)
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: CustomPaint(
+                                size: widgetSize,
+                                painter: SearchHighlightPainter(
+                                  hits: widget.searchHits,
+                                  activeIndex: widget.activeHitIndex,
+                                  pdfSize: _pdfSize,
+                                  widgetSize: widgetSize,
+                                ),
+                              ),
+                            ),
                           ),
 
                         if (_image != null)
