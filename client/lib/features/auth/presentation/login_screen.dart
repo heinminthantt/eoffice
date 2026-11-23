@@ -50,8 +50,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           );
       if (result == 'two_factor') {
         if (!mounted) return;
-        final userId = ref.read(authProvider).pendingTwoFactorUserId;
-        context.go('/otp', extra: {'userId': userId});
+        final challengeToken = ref.read(authProvider).pendingTwoFactorChallengeToken;
+        context.go('/otp', extra: {'challengeToken': challengeToken});
         return;
       }
       ref.invalidate(roleProvider);

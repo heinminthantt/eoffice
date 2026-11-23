@@ -13,6 +13,19 @@ if (keystorePropsFile.exists()) {
     keystoreProps.load(FileInputStream(keystorePropsFile))
 }
 
+// Batch 8 (R-19): a release build without key.properties used to silently
+// fall back to the DEBUG signing key — an APK that is neither Play-
+// distributable nor identity-verifiable, with no warning. Fail loudly
+// instead. Debug/profile builds are unaffected.
+val releaseRequested = gradle.startParameter.taskNames.any { it.contains("Release") }
+if (releaseRequested && !keystorePropsFile.exists()) {
+    throw GradleException(
+        "Release build requested but android/key.properties is missing. " +
+            "Create it (storeFile/storePassword/keyAlias/keyPassword) pointing at the " +
+            "release keystore; release builds no longer fall back to debug signing."
+    )
+}
+
 android {
     namespace = "gov.eoffice.secure_review"
     compileSdk = flutter.compileSdkVersion
@@ -49,10 +62,11 @@ android {
     }
     buildTypes {
         release {
+            // Guarded above: release tasks fail during configuration when
+            // key.properties is absent, so this never silently debug-signs.
             signingConfig = if (keystorePropsFile.exists()) {
                 signingConfigs.getByName("release")
             } else {
-                // ponytail: debug keys until key.properties exists; add when shipping to Play.
                 signingConfigs.getByName("debug")
             }
         }

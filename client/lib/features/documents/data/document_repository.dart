@@ -129,13 +129,36 @@ class DocumentRepository {
       'pdf_file': await MultipartFile.fromFile(pdfFile.path, filename: basename(pdfFile.path)),
     });
     final res = await client.post('/documents', data: form);
-    if (res.statusCode != null && res.statusCode! >= 300 && res.statusCode! < 400) {
-      final list = await this.list();
-      return list.first;
+    final code = res.statusCode ?? 0;
+    if (code >= 400) {
+      throw Exception(_actionErrorMessage(res, 'Upload failed (HTTP $code). Please try again.'));
     }
+    // DocumentController::store always redirects to the created document's
+    // own page (documents.show, /documents/{public_id}) on success, so the
+    // Location header identifies the upload deterministically. (The old
+    // code returned list().first — the newest document in the *list*, which
+    // is the wrong document whenever ordering or filters differ.)
+    final publicId = _publicIdFromShowLocation(res.headers.value('location'));
+    if (publicId != null) return detail(publicId);
     final doc = DioClient.props(res)['document'] ?? DioClient.props(res);
     if (doc is Map) return DocumentModel.fromJson(doc as Map<String, dynamic>);
-    return (await list()).first;
+    // No deterministic identity available (e.g. a back()->withErrors
+    // redirect to the create form): never guess with list().first.
+    throw Exception(_actionErrorMessage(res,
+        'Upload did not complete. Please check the file and try again.'));
+  }
+
+  /// The public_id from a redirect to a document's show page
+  /// (`/documents/{public_id}`), or null for any other Location.
+  static String? _publicIdFromShowLocation(String? location) {
+    if (location == null || location.isEmpty) return null;
+    final uri = Uri.tryParse(location);
+    if (uri == null) return null;
+    final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+    if (segments.length == 2 && segments.first == 'documents') {
+      return segments.last;
+    }
+    return null;
   }
 
   Future<DocumentModel> update(String publicId, {String? title, String? categoryId, File? pdfFile}) async {
@@ -194,9 +217,22 @@ class DocumentRepository {
 
   Future<void> createVersion(String publicId, File pdfFile) async {
     await validatePdfFile(pdfFile);
+    // The version endpoint answers a 302 back()->withErrors for an invalid
+    // PDF that is indistinguishable from the success redirect by status
+    // alone (Dio lets 3xx through), so verify by refetch, mirroring
+    // submit(): a new version must actually have appeared.
+    final before = await detail(publicId);
     final form = FormData.fromMap({'pdf_file': await MultipartFile.fromFile(pdfFile.path, filename: basename(pdfFile.path))});
     final res = await client.post('/documents/$publicId/version', data: form);
     _throwIfFailed(res, 'Could not add a new version');
+    final after = await detail(publicId);
+    final grew = after.versions.length > before.versions.length;
+    final moved = after.currentVersionId != null &&
+        after.currentVersionId != before.currentVersionId;
+    if (!grew && !moved) {
+      throw Exception(_actionErrorMessage(res,
+          'The new version was not saved. The file may be invalid; please check it and try again.'));
+    }
   }
 
   Future<void> trash(String publicId) async =>

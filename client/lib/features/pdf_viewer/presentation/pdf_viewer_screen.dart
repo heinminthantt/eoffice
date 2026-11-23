@@ -328,13 +328,19 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
                           }
                         },
                         borderRadius: BorderRadius.circular(6),
-                        child: Container(
-                          width: 30, height: 30,
-                          decoration: BoxDecoration(
-                            border: Border.all(color: t.border),
-                            borderRadius: BorderRadius.circular(6),
+                        // 44px hit area around the unchanged 30px visual box (R-14).
+                        child: SizedBox(
+                          width: 44, height: 44,
+                          child: Center(
+                            child: Container(
+                              width: 30, height: 30,
+                              decoration: BoxDecoration(
+                                border: Border.all(color: t.border),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Icon(Icons.chevron_left_rounded, color: t.ink2, size: 20),
+                            ),
                           ),
-                          child: Icon(Icons.chevron_left_rounded, color: t.ink2, size: 20),
                         ),
                       ),
                     ),
@@ -559,7 +565,7 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
                       ),
                     ),
 
-                  // Floating page navigator — 44px targets, on-palette.
+                  // Floating page navigator — 44px hit targets, on-palette.
                   Positioned(
                     top: 12,
                     right: 12,
@@ -578,7 +584,7 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
                             tooltip: AppLocalizations.of(context)!.prevPageT,
                             onPressed: ann.currentPage > 1 ? () => _goToPage(ann.currentPage - 1, total) : null,
                             padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
                           ),
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -597,7 +603,7 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
                             tooltip: AppLocalizations.of(context)!.nextPageT,
                             onPressed: ann.currentPage < total ? () => _goToPage(ann.currentPage + 1, total) : null,
                             padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
                           ),
                         ],
                       ),

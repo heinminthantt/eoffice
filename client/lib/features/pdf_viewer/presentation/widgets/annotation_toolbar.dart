@@ -197,8 +197,9 @@ class _AnnotationToolbarState extends ConsumerState<AnnotationToolbar> {
                   onTap: () => notifier.resetZoom(),
                   borderRadius: BorderRadius.circular(16),
                   child: Container(
+                    // Vertical padding sized for a >=44px hit height (R-14).
                     padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
                     child: Text(
                       '${(state.zoom * 100).round()}%',
                       style: TextStyle(
@@ -257,18 +258,29 @@ class _AnnotationToolbarState extends ConsumerState<AnnotationToolbar> {
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: isSelected ? t.accent : Colors.transparent,
+        color: Colors.transparent,
         borderRadius: BorderRadius.circular(6),
         clipBehavior: Clip.hardEdge,
         child: InkWell(
           onTap: onTap,
+          // 44px hit area; the visible chip stays 36px (R-14).
           child: SizedBox(
-            width: 36,
-            height: 36,
-            child: Icon(
-              icon,
-              size: 19,
-              color: isSelected ? t.onAccent : t.ink2,
+            width: 44,
+            height: 44,
+            child: Center(
+              child: Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: isSelected ? t.accent : Colors.transparent,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Icon(
+                  icon,
+                  size: 19,
+                  color: isSelected ? t.onAccent : t.ink2,
+                ),
+              ),
             ),
           ),
         ),
@@ -291,9 +303,10 @@ class _AnnotationToolbarState extends ConsumerState<AnnotationToolbar> {
         clipBehavior: Clip.hardEdge,
         child: InkWell(
           onTap: enabled ? onTap : null,
+          // 44px hit area; the icon visual is unchanged (R-14).
           child: SizedBox(
-            width: 36,
-            height: 36,
+            width: 44,
+            height: 44,
             child: Icon(
               icon,
               size: 19,
@@ -341,8 +354,10 @@ class _AnnotationToolbarState extends ConsumerState<AnnotationToolbar> {
               InkWell(
                 onTap: () => setState(() => _popoverTool = null),
                 borderRadius: BorderRadius.circular(6),
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
+                // 44px hit area around the small close glyph (R-14).
+                child: SizedBox(
+                  width: 44,
+                  height: 44,
                   child: Icon(Icons.close_rounded, size: 15, color: t.ink3),
                 ),
               ),
@@ -360,8 +375,13 @@ class _AnnotationToolbarState extends ConsumerState<AnnotationToolbar> {
                 message: _colorLabel(context, c['label']!),
                 child: InkWell(
                   onTap: () => notifier.setColor(hex),
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(22),
+                  // 44px hit area; the visible swatch stays 34px (R-14).
                   child: Container(
+                    width: 44,
+                    height: 44,
+                    alignment: Alignment.center,
+                    child: Container(
                     width: 34,
                     height: 34,
                     decoration: BoxDecoration(
@@ -383,6 +403,7 @@ class _AnnotationToolbarState extends ConsumerState<AnnotationToolbar> {
                                 : Colors.white,
                           )
                         : null,
+                    ),
                   ),
                 ),
               );
@@ -409,7 +430,7 @@ class _AnnotationToolbarState extends ConsumerState<AnnotationToolbar> {
                     onTap: () => notifier.setThickness(s),
                     borderRadius: BorderRadius.circular(8),
                     child: Container(
-                      height: 38,
+                      height: 44,
                       decoration: BoxDecoration(
                         color: isSel ? t.accentSoft : t.surface,
                         border: Border.all(
