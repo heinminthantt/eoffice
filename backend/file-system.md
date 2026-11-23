@@ -1,5 +1,43 @@
 # Secure Document Review System — Comprehensive Specification
 
+> ## AS-BUILT ADDENDUM (2026-11-23) — read this first
+>
+> Everything below this addendum is the ORIGINAL pre-build specification. It
+> is kept for history and is NOT an accurate description of the shipped
+> system. Where the spec and the code disagree, the code (and this addendum)
+> wins.
+>
+> | Topic | Spec says | System actually is |
+> |---|---|---|
+> | Frontend | Vue 3 + TypeScript web app (§2, "no native apps needed") | Flutter/Dart mobile+desktop client (`client/`), talking to the Laravel backend as a cookie-session Inertia/JSON client; there is no Vue app |
+> | Database | PostgreSQL 18 | PostgreSQL 16 (compose: `postgres:16-alpine`) |
+> | Password hashing | Argon2id (where supported) | bcrypt, `BCRYPT_ROUNDS=12` (Laravel `hashed` cast) |
+> | Web server | Nginx | Apache inside the app image (`php:8.4-apache`); Caddy 2 in the production overlay |
+> | VPN | Not mentioned anywhere in 1,869 lines | A full WireGuard subsystem ships (below) |
+> | Document statuses | §9's workflow uses a `REVISED` status that §9's own Allowed Status table omits | The status set in code is the table's set; `REVISED` was never implemented and the workflow text is wrong |
+>
+> **WireGuard subsystem (as built).** `App\Services\WireGuardService`
+> generates per-device keypairs (plus preshared keys since 2026-11-23) and
+> allocates /32 addresses from the VPN subnet; only the public key, the
+> preshared key and the address are stored (`vpn_devices`), the client
+> private key is shown exactly once at issuance and never stored.
+> `VpnDeviceController` (admin issuance/revocation) and the self-service VPN
+> endpoints let a signed-in user provision and connect their own device in
+> one tap, and let an admin enable/disable a person's access with a single
+> toggle; neither side ever handles keys, addresses or config files.
+> `php artisan wg:export` prints the active `[Peer]` blocks and the host
+> script `deploy/wg-sync-host.sh` (cron `--check` mode) applies them to the
+> host's `wg0.conf` automatically within about a minute; the database is the
+> only allocator and the only source of truth for peers.
+>
+> **Two behaviours the spec required that only landed with the fix batches:**
+> a reviewed PDF now carries an explicit generation status, so a failed
+> flatten can no longer be stored and served as if it were the reviewed
+> artifact (spec §13); and document numbers come from a locked per-year
+> counter, so concurrent submissions cannot collide or reuse a number
+> (spec §14's concurrency concern).
+
+
 ## Table of Contents (Part 1)
 
 1. [Product Definition](#1-product-definition)

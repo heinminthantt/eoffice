@@ -37,7 +37,12 @@ class AppServiceProvider extends ServiceProvider
         }
 
         Schema::defaultStringLength(191);
-        URL::forceScheme('https');
+        // HTTPS is forced in production only: locally APP_URL is plain
+        // http://localhost:8000, and an unconditional forceScheme made every
+        // generated local URL wrong.
+        if ($this->app->environment('production')) {
+            URL::forceScheme('https');
+        }
 
         // Public IDs are UUIDs. Non-UUID segments (e.g. sequential /78)
         // match no route and 404 — without this Postgres throws 500

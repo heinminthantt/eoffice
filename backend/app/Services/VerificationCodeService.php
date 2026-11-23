@@ -4,6 +4,7 @@ namespace App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 /**
  * Single issuer/verifier for every 6-digit code flow (2FA login, 2FA
@@ -40,14 +41,59 @@ class VerificationCodeService
         return $code;
     }
 
+    /**
+     * Issue a code bound to an opaque challenge token. The client completes
+     * the flow with the token, never with a raw user id: the token is random,
+     * single-flow, and only its SHA-256 hash is stored (on the code row, so
+     * it shares the code's ~10-minute expiry and dies when it is consumed).
+     * Returns an array with the plain code and the challenge token.
+     */
+    public static function issueChallenge(string $purpose, string $identifier): array
+    {
+        $code = self::issue($purpose, $identifier);
+
+        $token = Str::random(64);
+        DB::table('verification_codes')
+            ->where('purpose', $purpose)
+            ->where('identifier', $identifier)
+            ->whereNull('consumed_at')
+            ->update([
+                'challenge_token_hash' => hash('sha256', $token),
+                'updated_at' => now(),
+            ]);
+
+        return ['code' => $code, 'challenge_token' => $token];
+    }
+
+    /** Resolve a challenge token to its live code row (null if forged/expired). */
+    public static function resolveChallenge(string $purpose, string $token): ?object
+    {
+        if ($token === '') {
+            return null;
+        }
+
+        $row = DB::table('verification_codes')
+            ->where('purpose', $purpose)
+            ->where('challenge_token_hash', hash('sha256', $token))
+            ->whereNull('consumed_at')
+            ->latest('id')
+            ->first();
+
+        if (!$row || now()->greaterThan($row->expires_at)) {
+            return null;
+        }
+
+        return $row;
+    }
+
     /** Returns the unconsumed row on success (caller consumes it). */
     public static function check(string $purpose, string $identifier, string $code): ?object
     {
-        // Increment BEFORE comparing, under a row lock: parallel verify
-        // requests serialise here, so the attempt counter can never be
-        // read stale by two requests at once and the burn limit holds.
-        // (Previously attempts were read, compared, then incremented only
-        // on failure — parallel requests all read the same count.)
+        // Locked transaction, increment BEFORE comparing: every guess costs
+        // an attempt, parallel guesses serialise on the row lock, and the
+        // code burns as soon as the incremented count passes the limit.
+        // (Previously read-then-increment, which parallel requests could race
+        // past the burn limit.)
         return DB::transaction(function () use ($purpose, $identifier, $code) {
             $row = DB::table('verification_codes')
                 ->where('purpose', $purpose)
@@ -61,10 +107,13 @@ class VerificationCodeService
                 return null;
             }
 
-            DB::table('verification_codes')->where('id', $row->id)->increment('attempts');
-            $attemptsUsed = (int) $row->attempts + 1;
+            $attempts = (int) $row->attempts + 1;
+            DB::table('verification_codes')->where('id', $row->id)->update([
+                'attempts' => $attempts,
+                'updated_at' => now(),
+            ]);
 
-            if ($attemptsUsed > (int) config('sms.code_max_attempts', 5)) {
+            if ($attempts > (int) config('sms.code_max_attempts', 5)) {
                 return null;
             }
 

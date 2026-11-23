@@ -37,6 +37,18 @@ class WireGuardService
         return ['private' => base64_encode($secret), 'public' => base64_encode($pub)];
     }
 
+    /**
+     * Generate a WireGuard preshared key: 32 random bytes, base64. PSKs are
+     * symmetric keys shared with the server, so unlike private keys they ARE
+     * stored (vpn_devices.preshared_key) and appear in both configs. They are
+     * NOT clamped: clamping applies to X25519 private keys only; `wg genpsk`
+     * emits raw random bytes, and both peers must use the identical value.
+     */
+    public static function generatePresharedKey(): string
+    {
+        return base64_encode(random_bytes(32));
+    }
+
     /** True only when a real server pubkey + endpoint are configured. */
     public static function serverConfigured(): bool
     {
@@ -67,7 +79,7 @@ class WireGuardService
     {
         [$first, $last, $subnet] = self::usableHostRange();
         $taken = [];
-        foreach (VpnDevice::whereNull('revoked_at')->pluck('ip_address') as $ip) {
+        foreach (VpnDevice::active()->pluck('ip_address') as $ip) {
             $long = ip2long((string) $ip);
             if ($long !== false) {
                 $taken[$long] = true;
@@ -92,7 +104,7 @@ class WireGuardService
         return [$network + 2, $network + $size - 2, $subnet];
     }
 
-    public static function buildClientConfig(string $privateKey, string $ip): string
+    public static function buildClientConfig(string $privateKey, string $ip, ?string $presharedKey = null): string
     {
         if (! self::serverConfigured()) {
             throw new RuntimeException('WireGuard server is not configured (WG_SERVER_PUBKEY / WG_ENDPOINT). Refusing to issue a broken client config.');
@@ -101,20 +113,25 @@ class WireGuardService
         $endpoint = (string) config('wireguard.endpoint');
         $dns = (string) config('wireguard.dns', config('wireguard.server_address', '10.50.0.1'));
         $subnet = (string) config('wireguard.subnet', '10.50.0.0/24');
+        $psk = $presharedKey ? "PresharedKey = $presharedKey\n" : '';
         return "[Interface]\nPrivateKey = $privateKey\nAddress = $ip/32\nDNS = $dns\n\n"
-            ."[Peer]\nPublicKey = $serverPub\nEndpoint = $endpoint\nAllowedIPs = $subnet\nPersistentKeepalive = 25\n";
+            ."[Peer]\nPublicKey = $serverPub\n{$psk}Endpoint = $endpoint\nAllowedIPs = $subnet\nPersistentKeepalive = 25\n";
     }
 
     /** Peer blocks for the host to syncconf (artisan wg:export). */
     public static function exportPeerBlocks(): string
     {
         $out = '';
-        foreach (VpnDevice::with('user:id,name')->whereNull('revoked_at')->orderBy('ip_address')->get() as $d) {
+        foreach (VpnDevice::with('user:id,name')->active()->orderBy('ip_address')->get() as $d) {
             // Defence in depth: the comment line lands in the host wg0.conf,
             // so strip anything that could break out of the comment (CR/LF/#)
             // even if a label or name predates the store-time validation.
             $name = self::sanitizeForConfigComment(($d->user->name ?? 'user')." #{$d->id} {$d->label}");
             $out .= "\n[Peer]\n# $name {$d->ip_address}\nPublicKey = {$d->public_key}\nAllowedIPs = {$d->ip_address}/32\n";
+            // Legacy devices (pre-PSK) export without the line and keep working.
+            if ($d->preshared_key) {
+                $out .= "PresharedKey = {$d->preshared_key}\n";
+            }
         }
         return $out;
     }

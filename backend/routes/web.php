@@ -23,7 +23,7 @@ Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])
 Route::post('/reset-password', [AuthController::class, 'resetPassword'])
     ->middleware('throttle:5,1')->name('password.reset');
 
-// 2FA login step-up (no session yet — challenge carries the user id).
+// 2FA login step-up (no session yet — challenge carries an opaque token).
 Route::post('/2fa/verify', [AuthController::class, 'verifyTwoFactor'])
     ->middleware('throttle:10,1')->name('2fa.verify');
 

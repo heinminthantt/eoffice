@@ -45,7 +45,7 @@ class VpnDeviceController extends Controller
         return response()->json([
             'id' => $device->id,
             'ip_address' => $device->ip_address,
-            'client_config' => WireGuardService::buildClientConfig($private, $device->ip_address),
+            'client_config' => WireGuardService::buildClientConfig($private, $device->ip_address, $device->preshared_key),
             'notice' => 'Shown once — hand the QR/file to the user now. Server auto-syncs within a minute.',
         ], 201);
     }
@@ -99,7 +99,7 @@ class VpnDeviceController extends Controller
         return response()->json([
             'id' => $device->id,
             'ip_address' => $device->ip_address,
-            'client_config' => WireGuardService::buildClientConfig($private, $device->ip_address),
+            'client_config' => WireGuardService::buildClientConfig($private, $device->ip_address, $device->preshared_key),
             'notice' => 'Shown once — this device stores it securely and never shows it again.',
         ], 201);
     }
@@ -131,7 +131,10 @@ class VpnDeviceController extends Controller
         AuditLogService::log('VPN_REVOKED', $request->user()->id, null, null, [
             'account_id' => $vpnDevice->user_id, 'device_id' => $vpnDevice->id, 'ip' => $vpnDevice->ip_address,
         ]);
-        return $this->backOrJson($request, "{$vpnDevice->label} revoked. Run wg-sync-host.sh on the server.");
+        // Same story as issuance: the host sync (wg-sync-host.sh, cron
+        // --check) applies DB state automatically; nobody runs a script by
+        // hand. Revocation takes effect at that next sync, within a minute.
+        return $this->backOrJson($request, "{$vpnDevice->label} revoked. Server auto-syncs within a minute.");
     }
 
     /**
@@ -147,7 +150,7 @@ class VpnDeviceController extends Controller
             // concurrent requests cannot both pass the cap or pick the same IP
             // (Batch 1's lockForIssuance, kept inside this shared helper).
             WireGuardService::lockForIssuance($target->id);
-            $active = VpnDevice::where('user_id', $target->id)->whereNull('revoked_at')->count();
+            $active = VpnDevice::where('user_id', $target->id)->active()->count();
             if ($active >= 5) {
                 throw ValidationException::withMessages([
                     'device' => 'Device limit reached (5). Revoke a lost one first.',
@@ -159,6 +162,7 @@ class VpnDeviceController extends Controller
                 'user_id' => $target->id,
                 'label' => $label,
                 'public_key' => $keys['public'],
+                'preshared_key' => WireGuardService::generatePresharedKey(),
                 'ip_address' => WireGuardService::nextIp(),
                 'created_by' => $actor->id,
             ]);

@@ -30,7 +30,7 @@ class DocumentPolicy
 
     public function create(User $user): bool
     {
-        return $user->isUploader() && $user->is_active;
+        return $this->upload($user);
     }
 
     public function update(User $user, Document $document): bool

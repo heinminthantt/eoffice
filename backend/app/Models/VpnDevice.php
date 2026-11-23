@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class VpnDevice extends Model
 {
-    protected $fillable = ['user_id', 'label', 'public_key', 'ip_address', 'created_by', 'revoked_at'];
+    protected $fillable = ['user_id', 'label', 'public_key', 'preshared_key', 'ip_address', 'created_by', 'revoked_at'];
 
     protected function casts(): array
     {
