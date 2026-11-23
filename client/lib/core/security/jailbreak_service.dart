@@ -16,7 +16,9 @@ class SecurityHardening {
       ]) {
         try {
           if (await File(p).exists()) return true;
-        } catch (_) {}
+        } catch (e) {
+          if (kDebugMode) debugPrint('Root probe failed for $p: $e');
+        }
       }
     }
     if (Platform.isIOS) {
@@ -27,7 +29,9 @@ class SecurityHardening {
       ]) {
         try {
           if (await File(p).exists()) return true;
-        } catch (_) {}
+        } catch (e) {
+          if (kDebugMode) debugPrint('Root probe failed for $p: $e');
+        }
       }
     }
     return false;
@@ -42,6 +46,8 @@ class SecurityHardening {
         await ScreenProtector.preventScreenshotOff();
         await ScreenProtector.protectDataLeakageOff();
       }
-    } catch (_) {}
+    } catch (e) {
+      if (kDebugMode) debugPrint('Screenshot protection toggle failed: $e');
+    }
   }
 }

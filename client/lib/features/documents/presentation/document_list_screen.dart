@@ -63,7 +63,9 @@ class _DocumentListScreenState extends ConsumerState<DocumentListScreen> {
         _categories = meta.categories;
         _departments = meta.departments;
       });
-    } catch (_) {}
+    } catch (e) {
+      if (kDebugMode) debugPrint('Document list meta load failed: $e');
+    }
   }
 
   Future<void> _load() async {

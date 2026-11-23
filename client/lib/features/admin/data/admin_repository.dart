@@ -8,13 +8,18 @@ class AdminRepository {
   final DioClient client;
   AdminRepository(this.client);
 
-  Future<Map<String,dynamic>> inbox({String? view, String? category, String? department}) async {
+  Future<Map<String,dynamic>> inbox({String? view, String? category, String? department, String? search, int? page, int? perPage}) async {
     final res = await client.get('/admin/inbox', query: {
       if(view!=null) 'view': view,
       if(category!=null && category.isNotEmpty) 'category': category,
       if(department!=null && department.isNotEmpty) 'department': department,
+      if(search!=null && search.isNotEmpty) 'search': search,
+      // Sending page/per_page switches the backend to its server-paginated
+      // JSON mode: {data, total, page, per_page, last_page, counts, ...}.
+      'page': page ?? 1,
+      'per_page': perPage ?? 10,
     },);
-    // Inertia props: groupedDocuments + counts + filters
+    // Paginated JSON passes through props() unchanged (plain map).
     return DioClient.props(res);
   }
 

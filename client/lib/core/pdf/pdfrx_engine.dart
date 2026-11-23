@@ -14,7 +14,10 @@ class PdfrxEngine implements PdfEngine {
     if (_initialized) return;
     try {
       pdfrx.pdfrxFlutterInitialize();
-    } catch (_) {}
+    } catch (e) {
+      // Keep going: the first real engine call surfaces the failure.
+      if (kDebugMode) debugPrint('pdfrx initialisation failed: $e');
+    }
     _initialized = true;
   }
 
@@ -113,7 +116,7 @@ class PdfrxEngine implements PdfEngine {
     try {
       return await _pdfImageToUiImage(pdfImage);
     } finally {
-      try { pdfImage.dispose(); } catch (_) {}
+      try { pdfImage.dispose(); } catch (e) { if (kDebugMode) debugPrint('PdfImage dispose failed: $e'); }
     }
   }
 
@@ -140,7 +143,9 @@ class PdfrxEngine implements PdfEngine {
     if (doc != null) {
       try {
         await doc.dispose();
-      } catch (_) {}
+      } catch (e) {
+        if (kDebugMode) debugPrint('PdfDocument dispose failed: $e');
+      }
     }
   }
 }

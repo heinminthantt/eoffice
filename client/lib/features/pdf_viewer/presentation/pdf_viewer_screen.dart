@@ -80,9 +80,13 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
               await ref
                   .read(dioClientProvider)
                   .get('/admin/documents/${widget.publicId}/review');
-            } catch (_) {}
+            } catch (e) {
+              if (kDebugMode) debugPrint('Review-open GET failed: $e');
+            }
           }
-        } catch (_) {}
+        } catch (e) {
+          if (kDebugMode) debugPrint('Review-state probe failed: $e');
+        }
         // Both GETs above mark this document's notifications read server-side.
         // Always refresh the tab badges so they drop by one instead of going
         // stale (previously gated on roleProvider + inside try, so a slow role
@@ -90,7 +94,9 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
         ref.invalidate(notifPropsProvider);
         ref.invalidate(notifProvider);
         ref.invalidate(unreadCountProvider);
-      } catch (_) {}
+      } catch (e) {
+        if (kDebugMode) debugPrint('Document detail load failed: $e');
+      }
 
       final bytes = _bytes ?? await _downloadCurrent();
       _bytes = bytes;

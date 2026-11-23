@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -16,12 +17,16 @@ class InboxScreen extends ConsumerStatefulWidget {
 
 class _InboxScreenState extends ConsumerState<InboxScreen> {
   Map<String, dynamic> _data = {};
+  List<Map<String, dynamic>> _docs = [];
+  int _total = 0;
+  int _lastPage = 1;
   bool _loading = true;
   String? _error;
   String _view = 'action', _category = '', _department = '';
   String _query = '';
   int _page = 1;
   static const int _perPage = 10;
+  Timer? _searchDebounce;
 
   @override
   void initState() {
@@ -29,20 +34,46 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     _load();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    super.dispose();
+  }
+
+  /// Server-paginated inbox (Batch 11): the backend owns search, ordering
+  /// and paging now. [soft] page turns keep the current page on screen
+  /// until the next one arrives instead of flashing the skeleton.
+  Future<void> _load({bool soft = false}) async {
+    if (!soft) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final repo = ref.read(adminRepoProvider);
-      final d = await repo.inbox(view: _view, category: _category, department: _department);
+      final d = await repo.inbox(
+        view: _view,
+        category: _category,
+        department: _department,
+        search: _query.trim(),
+        page: _page,
+        perPage: _perPage,
+      );
       if (!mounted) return;
-      setState(() => _data = d);
+      setState(() {
+        _data = d;
+        _docs = govAsList(d['data'])
+            .whereType<Map>()
+            .map((m) => Map<String, dynamic>.from(m))
+            .toList();
+        _total = (d['total'] as num?)?.toInt() ?? _docs.length;
+        _lastPage = (d['last_page'] as num?)?.toInt() ?? 1;
+      });
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && !soft) setState(() => _loading = false);
     }
   }
 
@@ -76,6 +107,14 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
       _query = q;
       _page = 1;
     });
+    // Search runs on the server now: debounce keystrokes, then re-query.
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 350), _load);
+  }
+
+  void _goToPage(int p) {
+    setState(() => _page = p);
+    _load(soft: true);
   }
 
   Future<void> _markAllRead() async {
@@ -114,7 +153,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     try {
       final dt = DateTime.parse(d.toString()).toLocal();
       return DateFormat('MMM d, y').format(dt);
-    } catch (_) {
+    } catch (e) {
+      if (kDebugMode) debugPrint('Inbox date parse failed for $d: $e');
       return d.toString().split('T').first;
     }
   }
@@ -122,7 +162,15 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
   @override
   Widget build(BuildContext context) {
     final t = context.gov;
-    final grouped = govAsMap(_data['groupedDocuments']);
+    // The server returns one page of documents already ordered by
+    // category sort order; regroup the page by category name (insertion
+    // order is preserved) so group headers render exactly as before.
+    final grouped = <String, List<Map<String, dynamic>>>{};
+    for (final d in _docs) {
+      final cat = d['category'];
+      final name = cat is Map ? (cat['name'] ?? '').toString() : '';
+      grouped.putIfAbsent(name, () => []).add(d);
+    }
     final categories = govMetaList(_data['categories']);
     final departments = govMetaList(_data['departments']);
     final counts = govAsMap(_data['counts']);
@@ -134,33 +182,16 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     final totalCatCount = catCounts.values.fold<int>(0, (s, n) => s + ((n as num?)?.toInt() ?? 0));
     final totalDeptCount = deptCounts.values.fold<int>(0, (s, n) => s + ((n as num?)?.toInt() ?? 0));
 
-    // Client-side pagination over the flattened groups (backend returns the
-    // whole filtered inbox at once). Slice first, then regroup so headers
-    // still render per page.
-    final flat = <MapEntry<String, Map<String, dynamic>>>[
+    // Search, filtering and paging all happen on the server (Batch 11);
+    // this page's items are exactly what the backend returned.
+    final pageItems = <MapEntry<String, Map<String, dynamic>>>[
       for (final e in grouped.entries)
-        for (final d in govAsList(e.value).whereType<Map>().map((m) => Map<String, dynamic>.from(m)))
-          MapEntry(e.key, d),
+        for (final d in e.value) MapEntry(e.key, d),
     ];
-    // YouTrack-style instant search: title, document number, department.
-    final q = _query.trim().toLowerCase();
-    final visible = q.isEmpty
-        ? flat
-        : flat.where((e) {
-            final d = e.value;
-            final dept = d['department'];
-            final hay = '${d['title'] ?? ''} ${d['document_number'] ?? ''} ${dept is Map ? dept['name'] ?? '' : ''}'.toLowerCase();
-            return hay.contains(q);
-          }).toList();
-    final totalVisible = visible.length;
-    final lastPage = (totalVisible / _perPage).ceil().clamp(1, 1 << 30);
+    final totalVisible = _total;
+    final lastPage = _lastPage < 1 ? 1 : _lastPage;
     final page = _page.clamp(1, lastPage);
-    final start = (page - 1) * _perPage;
-    final pageItems = visible.sublist(start, (start + _perPage).clamp(0, visible.length));
-    final pageGrouped = <String, List<Map<String, dynamic>>>{};
-    for (final item in pageItems) {
-      pageGrouped.putIfAbsent(item.key, () => []).add(item.value);
-    }
+    final pageGrouped = grouped;
 
     final isWide = MediaQuery.sizeOf(context).width >= GovBreakpoints.mediumMax;
 
@@ -209,7 +240,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                   ),
                 ),
                 const SizedBox(height: 14),
-                // YouTrack-style query bar: instant search over the loaded inbox.
+                // YouTrack-style query bar: debounced server-side search.
                 GovSearchField(
                   hint: 'Search ID, title, department…',
                   onChanged: _setQuery,
@@ -320,9 +351,9 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                   page: page,
                   lastPage: lastPage,
                   total: totalVisible,
-                  onPrev: page > 1 ? () => setState(() => _page = page - 1) : null,
-                  onNext: page < lastPage ? () => setState(() => _page = page + 1) : null,
-                  onJump: (p) => setState(() => _page = p),
+                  onPrev: page > 1 ? () => _goToPage(page - 1) : null,
+                  onNext: page < lastPage ? () => _goToPage(page + 1) : null,
+                  onJump: _goToPage,
                 ),
               ),
             ),

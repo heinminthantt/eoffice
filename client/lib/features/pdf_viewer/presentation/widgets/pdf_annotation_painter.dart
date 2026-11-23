@@ -37,7 +37,8 @@ class PdfAnnotationPainter extends CustomPainter {
       if (h.length == 3) h = h.split('').map((c) => c + c).join();
       if (!RegExp(r'^([0-9a-fA-F]{6})$').hasMatch(h)) return null;
       return Color(int.parse('FF$h', radix: 16));
-    } catch (_) {
+    } catch (e) {
+      if (kDebugMode) debugPrint('Invalid stroke colour "$hex": $e');
       return null;
     }
   }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -70,7 +71,9 @@ class LocaleNotifier extends StateNotifier<String> {
         state = v!;
         Intl.defaultLocale = v;
       }
-    }).catchError((_) {});
+    }).catchError((e) {
+      if (kDebugMode) debugPrint('Locale restore failed: $e');
+    });
   }
 
   Future<void> set(String code) async {
@@ -95,7 +98,9 @@ class ThemeModeNotifier extends Notifier<ThemeMode> {
     ref.watch(secureStorageProvider).readTheme().then((v) {
       if (v == 'light') state = ThemeMode.light;
       if (v == 'dark') state = ThemeMode.dark;
-    }).catchError((_) {});
+    }).catchError((e) {
+      if (kDebugMode) debugPrint('Theme restore failed: $e');
+    });
     return ThemeMode.system;
   }
 
