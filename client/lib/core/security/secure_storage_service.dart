@@ -97,6 +97,23 @@ class SecureStorageService {
   Future<void> saveUserDept(String v) => _write(_deptKey, v);
   Future<String?> readUserDept() => _read(_deptKey);
 
+  // ── VPN (one-click, Batch 6) ───────────────────────────────────────
+  // This device's own WireGuard client config. It contains a private
+  // key, so it lives ONLY here (OS keychain) — never in plain files,
+  // never logged. Cleared on logout (clearAll below, plus an explicit
+  // clear in AuthRepository.logout) and whenever the server says the
+  // device was revoked or reset.
+  static const _vpnConfigKey = 'vpn_client_config';
+  static const _vpnDeviceIdKey = 'vpn_device_id';
+  Future<void> saveVpnConfig(String v) => _write(_vpnConfigKey, v);
+  Future<String?> readVpnConfig() => _read(_vpnConfigKey);
+  Future<void> saveVpnDeviceId(String v) => _write(_vpnDeviceIdKey, v);
+  Future<String?> readVpnDeviceId() => _read(_vpnDeviceIdKey);
+  Future<void> clearVpnConfig() async {
+    await _write(_vpnConfigKey, null);
+    await _write(_vpnDeviceIdKey, null);
+  }
+
   Future<void> clearAll() async {
     _mem.clear();
     try {

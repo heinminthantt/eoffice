@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/di/providers.dart';
 import '../../../core/theme/gov_theme.dart';
 import '../../../l10n/app_localizations.dart';
@@ -155,6 +156,29 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const GovPageHeader(title: 'Security', subtitle: 'Password and two-factor sign-in.'),
+          const SizedBox(height: 14),
+          GovCard(
+            child: InkWell(
+              onTap: () => context.go('/settings/vpn'),
+              child: Row(
+                children: [
+                  Icon(Icons.vpn_key_outlined, color: t.accentDeep),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(l10n.vpnMyTitle, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: t.ink)),
+                        const SizedBox(height: 2),
+                        Text(l10n.vpnMyHelp, style: TextStyle(fontSize: 13, color: t.ink2)),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right, color: t.ink3),
+                ],
+              ),
+            ),
+          ),
           const SizedBox(height: 14),
           GovCard(
             child: Column(

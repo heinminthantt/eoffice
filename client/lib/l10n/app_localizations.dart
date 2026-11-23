@@ -2185,6 +2185,150 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Departments that review incoming documents.'**
   String get manageDeptsSub;
+
+  /// No description provided for @vpnTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'VPN access'**
+  String get vpnTitle;
+
+  /// No description provided for @vpnCanConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Can connect'**
+  String get vpnCanConnect;
+
+  /// No description provided for @vpnCannotConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot connect'**
+  String get vpnCannotConnect;
+
+  /// No description provided for @vpnResetAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset access'**
+  String get vpnResetAccess;
+
+  /// No description provided for @vpnTurnOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off'**
+  String get vpnTurnOff;
+
+  /// No description provided for @vpnCloseB.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get vpnCloseB;
+
+  /// No description provided for @vpnSetupCode.
+  ///
+  /// In en, this message translates to:
+  /// **'For laptops: show setup code'**
+  String get vpnSetupCode;
+
+  /// No description provided for @vpnSetupCodeHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this code with the WireGuard app on a laptop or another device.'**
+  String get vpnSetupCodeHelp;
+
+  /// No description provided for @vpnSetupCodeEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No setup code yet. Turn access on, or reset access, to create one.'**
+  String get vpnSetupCodeEmpty;
+
+  /// No description provided for @vpnActionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong. Please try again.'**
+  String get vpnActionFailed;
+
+  /// No description provided for @vpnLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the latest status. Check the connection and try again.'**
+  String get vpnLoadFailed;
+
+  /// No description provided for @vpnMyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'VPN'**
+  String get vpnMyTitle;
+
+  /// No description provided for @vpnMyHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to the office network securely from this device.'**
+  String get vpnMyHelp;
+
+  /// No description provided for @vpnConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get vpnConnected;
+
+  /// No description provided for @vpnNotConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Not connected'**
+  String get vpnNotConnected;
+
+  /// No description provided for @vpnConnectedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This device can reach the office network.'**
+  String get vpnConnectedHint;
+
+  /// No description provided for @vpnConnectHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the switch to connect this device.'**
+  String get vpnConnectHint;
+
+  /// No description provided for @vpnWasReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Your access was reset by an admin. Tap the switch to set up this device again.'**
+  String get vpnWasReset;
+
+  /// No description provided for @vpnFirstTime.
+  ///
+  /// In en, this message translates to:
+  /// **'The first tap sets this device up automatically. There are no codes to type.'**
+  String get vpnFirstTime;
+
+  /// No description provided for @vpnUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic connection is not available on this device. Use the setup code below with the WireGuard app.'**
+  String get vpnUnavailable;
+
+  /// No description provided for @vpnShowMyCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Show my setup code'**
+  String get vpnShowMyCode;
+
+  /// No description provided for @vpnRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh status'**
+  String get vpnRefresh;
+
+  /// No description provided for @vpnTurnOffConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off VPN access for {name}? They will no longer be able to connect.'**
+  String vpnTurnOffConfirm(String name);
+
+  /// No description provided for @vpnResetConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset VPN access for {name}? Their current setup will stop working and a new one will be created.'**
+  String vpnResetConfirm(String name);
 }
 
 class _AppLocalizationsDelegate

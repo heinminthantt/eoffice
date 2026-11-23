@@ -8,6 +8,7 @@ use App\Services\AuditLogService;
 use App\Services\WireGuardService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class VpnDeviceController extends Controller
 {
@@ -34,31 +35,11 @@ class VpnDeviceController extends Controller
             return $this->backOrJson($request, 'VPN is not configured on the server yet (server key / endpoint missing). Ask the server administrator to finish the WireGuard setup.', 'error', 503);
         }
 
-        // Cap check + IP allocation run inside one locked transaction, so
-        // concurrent requests cannot both pass the cap or pick the same IP.
-        $result = DB::transaction(function () use ($user, $data, $request) {
-            WireGuardService::lockForIssuance($user->id);
-            $active = VpnDevice::where('user_id', $user->id)->whereNull('revoked_at')->count();
-            if ($active >= 5) {
-                return null;
-            }
-            $keys = WireGuardService::generateKeypair();
-            $device = VpnDevice::forceCreate([
-                'user_id' => $user->id,
-                'label' => $data['label'],
-                'public_key' => $keys['public'],
-                'ip_address' => WireGuardService::nextIp(),
-                'created_by' => $request->user()->id,
-            ]);
-            AuditLogService::log('VPN_ISSUED', $request->user()->id, null, null, [
-                'account_id' => $user->id, 'device_id' => $device->id, 'ip' => $device->ip_address,
-            ]);
-            return [$device, $keys['private']];
-        });
-        if ($result === null) {
-            return $this->backOrJson($request, 'Device limit reached (5). Revoke a lost one first.', 'error', 422);
+        try {
+            [$device, $private] = $this->issueDevice($user, $data['label'], $request->user(), 'admin');
+        } catch (ValidationException $e) {
+            return $this->backOrJson($request, $e->validator->errors()->first(), 'error', 422);
         }
-        [$device, $private] = $result;
 
         // ponytail: private leaves the server exactly once here; DB holds public only.
         return response()->json([
@@ -67,6 +48,78 @@ class VpnDeviceController extends Controller
             'client_config' => WireGuardService::buildClientConfig($private, $device->ip_address),
             'notice' => 'Shown once — hand the QR/file to the user now. Server auto-syncs within a minute.',
         ], 201);
+    }
+
+    /**
+     * One-tap self-service: the signed-in user sets up THIS device.
+     * No admin, no label to invent, no other account reachable — the target
+     * is always $request->user(). Label is auto-generated (client may send
+     * a device_name hint) and sanitised here: on main the label flows into
+     * the host wg0.conf comment via exportPeerBlocks(), so CR/LF/# must
+     * never reach storage from this path (Batch 1 sanitises the admin path
+     * on its branch).
+     *
+     * With replace=true the new device is issued FIRST and the user's other
+     * active devices are revoked after — that order keeps re-issue working
+     * even while ip_address is unique across revoked rows (WG-1; Batch 1's
+     * partial-index migration removes that constraint at merge time).
+     */
+    public function storeSelf(Request $request)
+    {
+        $data = $request->validate([
+            'device_name' => ['nullable', 'string', 'max:80'],
+            'replace' => ['nullable', 'boolean'],
+        ]);
+        $user = $request->user();
+
+        if (! WireGuardService::serverConfigured()) {
+            return $this->backOrJson($request, 'VPN is not configured on the server yet (server key / endpoint missing). Ask the server administrator to finish the WireGuard setup.', 'error', 503);
+        }
+
+        $label = trim((string) preg_replace('/[\r\n#]+/', ' ', (string) ($data['device_name'] ?? '')));
+        if ($label === '') {
+            $label = 'My device';
+        }
+        $label = mb_substr($label, 0, 80);
+
+        [$device, $private] = $this->issueDevice($user, $label, $user, 'self_service');
+
+        if (!empty($data['replace'])) {
+            $old = VpnDevice::where('user_id', $user->id)->whereNull('revoked_at')
+                ->where('id', '!=', $device->id)->get();
+            foreach ($old as $d) {
+                $d->update(['revoked_at' => now()]);
+                AuditLogService::log('VPN_REVOKED', $user->id, null, null, [
+                    'account_id' => $user->id, 'device_id' => $d->id, 'ip' => $d->ip_address,
+                    'channel' => 'self_service_replace',
+                ]);
+            }
+        }
+
+        return response()->json([
+            'id' => $device->id,
+            'ip_address' => $device->ip_address,
+            'client_config' => WireGuardService::buildClientConfig($private, $device->ip_address),
+            'notice' => 'Shown once — this device stores it securely and never shows it again.',
+        ], 201);
+    }
+
+    /**
+     * Own VPN status for the in-app Connect screen. Key material is never
+     * included — not even the public key — so this response is safe to log.
+     */
+    public function statusSelf(Request $request)
+    {
+        $device = VpnDevice::where('user_id', $request->user()->id)->whereNull('revoked_at')
+            ->orderByDesc('id')->first(['id', 'label', 'ip_address', 'created_at']);
+
+        return response()->json([
+            'has_active_device' => $device !== null,
+            'device_id' => $device?->id,
+            'label' => $device?->label,
+            'ip_address' => $device?->ip_address,
+            'created_at' => $device?->created_at?->toIso8601String(),
+        ]);
     }
 
     public function destroy(Request $request, VpnDevice $vpnDevice)
@@ -79,5 +132,41 @@ class VpnDeviceController extends Controller
             'account_id' => $vpnDevice->user_id, 'device_id' => $vpnDevice->id, 'ip' => $vpnDevice->ip_address,
         ]);
         return $this->backOrJson($request, "{$vpnDevice->label} revoked. Run wg-sync-host.sh on the server.");
+    }
+
+    /**
+     * Shared issuance for the admin and self-service paths: same 5-device
+     * cap, same transaction, same audit event. Returns [VpnDevice, privateKey].
+     *
+     * @throws ValidationException when the active-device cap is reached.
+     */
+    private function issueDevice(User $target, string $label, User $actor, string $channel): array
+    {
+        return DB::transaction(function () use ($target, $label, $actor, $channel) {
+            // Cap check + IP allocation run inside one locked transaction, so
+            // concurrent requests cannot both pass the cap or pick the same IP
+            // (Batch 1's lockForIssuance, kept inside this shared helper).
+            WireGuardService::lockForIssuance($target->id);
+            $active = VpnDevice::where('user_id', $target->id)->whereNull('revoked_at')->count();
+            if ($active >= 5) {
+                throw ValidationException::withMessages([
+                    'device' => 'Device limit reached (5). Revoke a lost one first.',
+                ]);
+            }
+
+            $keys = WireGuardService::generateKeypair();
+            $device = VpnDevice::forceCreate([
+                'user_id' => $target->id,
+                'label' => $label,
+                'public_key' => $keys['public'],
+                'ip_address' => WireGuardService::nextIp(),
+                'created_by' => $actor->id,
+            ]);
+            AuditLogService::log('VPN_ISSUED', $actor->id, null, null, [
+                'account_id' => $target->id, 'device_id' => $device->id, 'ip' => $device->ip_address,
+                'channel' => $channel,
+            ]);
+            return [$device, $keys['private']];
+        });
     }
 }

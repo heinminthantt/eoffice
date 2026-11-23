@@ -537,5 +537,43 @@
   },
   "actionH": "ACTIONS",
   "manageCatsSub": "Organize how documents are classified.",
-  "manageDeptsSub": "Departments that review incoming documents."
+  "manageDeptsSub": "Departments that review incoming documents.",
+  "vpnTitle": "VPN access",
+  "vpnCanConnect": "Can connect",
+  "vpnCannotConnect": "Cannot connect",
+  "vpnResetAccess": "Reset access",
+  "vpnTurnOff": "Turn off",
+  "vpnCloseB": "Close",
+  "vpnSetupCode": "For laptops: show setup code",
+  "vpnSetupCodeHelp": "Use this code with the WireGuard app on a laptop or another device.",
+  "vpnSetupCodeEmpty": "No setup code yet. Turn access on, or reset access, to create one.",
+  "vpnActionFailed": "Something went wrong. Please try again.",
+  "vpnLoadFailed": "Could not load the latest status. Check the connection and try again.",
+  "vpnMyTitle": "VPN",
+  "vpnMyHelp": "Connect to the office network securely from this device.",
+  "vpnConnected": "Connected",
+  "vpnNotConnected": "Not connected",
+  "vpnConnectedHint": "This device can reach the office network.",
+  "vpnConnectHint": "Tap the switch to connect this device.",
+  "vpnWasReset": "Your access was reset by an admin. Tap the switch to set up this device again.",
+  "vpnFirstTime": "The first tap sets this device up automatically. There are no codes to type.",
+  "vpnUnavailable": "Automatic connection is not available on this device. Use the setup code below with the WireGuard app.",
+  "vpnShowMyCode": "Show my setup code",
+  "vpnRefresh": "Refresh status",
+  "vpnTurnOffConfirm": "Turn off VPN access for {name}? They will no longer be able to connect.",
+  "@vpnTurnOffConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "vpnResetConfirm": "Reset VPN access for {name}? Their current setup will stop working and a new one will be created.",
+  "@vpnResetConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  }
 }

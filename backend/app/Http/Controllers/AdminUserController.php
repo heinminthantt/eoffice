@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Department;
 use App\Models\User;
+use App\Models\VpnDevice;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Inertia;
@@ -42,11 +43,13 @@ class AdminUserController extends Controller
             ->appends($request->query());
 
         if ($request->wantsJson()) {
+            $this->attachVpnActive($users->getCollection());
             return response()->json(array_merge($users->toArray(), [
                 'departments' => $departments,
             ]));
         }
 
+        $this->attachVpnActive($users->getCollection());
         return Inertia::render('Admin/Users/Index', [
             'users' => $users,
             'departments' => $departments,
@@ -70,6 +73,21 @@ class AdminUserController extends Controller
         $departments->each(fn ($d) => $d->setAttribute('holder', $holders->get($d->id)));
 
         return $departments;
+    }
+
+    /**
+     * One boolean the non-tech admin UI needs: does this person currently
+     * have VPN access? Deliberately NOT the device list — no keys or IPs
+     * are attached here; the users screen only shows "can connect".
+     */
+    private function attachVpnActive($users): void
+    {
+        if ($users->isEmpty()) {
+            return;
+        }
+        $activeIds = VpnDevice::whereIn('user_id', $users->pluck('id'))
+            ->whereNull('revoked_at')->pluck('user_id')->unique();
+        $users->each(fn ($u) => $u->setAttribute('vpn_active', $activeIds->contains($u->id)));
     }
 
     public function store(Request $request)

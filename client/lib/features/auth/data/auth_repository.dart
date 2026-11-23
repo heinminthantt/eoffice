@@ -2,11 +2,16 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/security/secure_storage_service.dart';
+import '../../vpn/data/vpn_tunnel_service.dart';
 
 class AuthRepository {
   final DioClient client;
   final SecureStorageService storage;
-  AuthRepository(this.client, this.storage);
+
+  /// Optional so tests and non-VPN builds can construct without a tunnel;
+  /// the app's provider always passes one (see providers.dart).
+  final VpnTunnelService? tunnel;
+  AuthRepository(this.client, this.storage, {this.tunnel});
 
   /// Pending 2FA challenge user id (set when login answers two_factor_required).
   int? pendingTwoFactorUserId;
@@ -241,6 +246,17 @@ class AuthRepository {
   }
 
   Future<void> logout() async {
+    // A logged-out device must not stay on the office network: stop the
+    // VPN tunnel and forget this device's config (which holds a private
+    // key) before the session ends. clearAll() below would wipe the
+    // config anyway; the explicit clear keeps that guarantee even if
+    // clearAll's scope ever changes.
+    try {
+      await tunnel?.disconnect();
+    } catch (_) {}
+    try {
+      await storage.clearVpnConfig();
+    } catch (_) {}
     try {
       await client.post('/logout');
     } catch (_) {}

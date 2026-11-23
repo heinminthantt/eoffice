@@ -11,6 +11,7 @@ import 'features/auth/presentation/login_screen.dart';
 import 'features/auth/presentation/otp_screen.dart';
 import 'features/auth/presentation/forgot_password_screen.dart';
 import 'features/auth/presentation/security_screen.dart';
+import 'features/vpn/presentation/my_vpn_screen.dart';
 import 'features/dashboard/presentation/dashboard_screen.dart';
 import 'features/documents/presentation/document_list_screen.dart';
 import 'features/documents/presentation/document_detail_screen.dart';
@@ -216,6 +217,10 @@ class _SecureDocAppState extends ConsumerState<SecureDocApp> {
             GoRoute(
               path: '/settings/security',
               pageBuilder: (c, s) => govPage(key: s.pageKey, child: const SecurityScreen()),
+            ),
+            GoRoute(
+              path: '/settings/vpn',
+              pageBuilder: (c, s) => govPage(key: s.pageKey, child: const MyVpnScreen()),
             ),
           ],
         ),
