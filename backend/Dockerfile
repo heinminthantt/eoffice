@@ -1,5 +1,5 @@
 # ---- php dependencies (gd required by fpdf platform check) ----
-FROM php:8.4-cli AS vendor
+FROM php:8.4.28-cli AS vendor
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 RUN apt-get update && apt-get install -y --no-install-recommends \
       libpng-dev libjpeg-dev libfreetype6-dev libzip-dev unzip \
@@ -20,15 +20,16 @@ COPY --from=vendor /app/vendor ./vendor
 RUN npm run build
 
 # ---- runtime ----
-FROM php:8.4-apache
+FROM php:8.4.28-apache
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      libpq-dev libzip-dev libpng-dev libjpeg-dev libfreetype6-dev unzip postgresql-client qpdf \
+      libpq-dev libzip-dev libpng-dev libjpeg-dev libfreetype6-dev unzip postgresql-client qpdf curl \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
     && docker-php-ext-install pdo_pgsql bcmath zip gd \
-    && pecl install redis && docker-php-ext-enable redis \
     && a2enmod rewrite headers \
     && rm -rf /var/lib/apt/lists/*
+
+RUN curl -fsSL https://github.com/phpredis/phpredis/archive/refs/tags/6.2.0.tar.gz -o /tmp/phpredis.tar.gz && mkdir -p /usr/src/phpredis && tar -xzf /tmp/phpredis.tar.gz -C /usr/src/phpredis --strip-components=1 && cd /usr/src/phpredis && phpize && ./configure && make -j"$(nproc)" && make install && docker-php-ext-enable redis && rm -rf /usr/src/phpredis /tmp/phpredis.tar.gz
 
 ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
 RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/*.conf \
