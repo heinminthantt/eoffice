@@ -41,7 +41,7 @@ COPY . .
 COPY --from=frontend /app/public/build ./public/build
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh \
- && php artisan package:discover --ansi \
+ && APP_ENV=local php artisan package:discover --ansi \
  && mkdir -p storage/app/private storage/app/quarantine \
  && chown -R www-data:www-data storage bootstrap/cache
 
