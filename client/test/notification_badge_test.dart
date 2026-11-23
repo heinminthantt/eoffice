@@ -58,7 +58,10 @@ void main() {
                 _item(id: 'c', read: false),
               ]),
         ],
-        child: const MaterialApp(
+        child: MaterialApp(
+          // Same theme as the real app: GovTheme registers the GovTokens
+          // extension that AuthenticatedLayout reads via context.gov.
+          theme: GovTheme.lightTheme,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: AuthenticatedLayout(currentPath: '/', child: SizedBox()),

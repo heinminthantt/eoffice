@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:secure_document_review/core/theme/gov_theme.dart';
 import 'package:secure_document_review/features/pdf_viewer/presentation/widgets/pdf_page_view.dart';
 
 // Guards the Samsung red-screen crash:
@@ -14,6 +15,9 @@ void main() {
     await t.pumpWidget(
       ProviderScope(
         child: MaterialApp(
+          // Same theme as the real app: GovTheme registers the GovTokens
+          // extension that PdfPageView reads via context.gov.
+          theme: GovTheme.lightTheme,
           home: Scaffold(
             body: ListView(
               children: const [
