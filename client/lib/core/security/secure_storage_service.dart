@@ -97,6 +97,13 @@ class SecureStorageService {
   Future<void> saveUserDept(String v) => _write(_deptKey, v);
   Future<String?> readUserDept() => _read(_deptKey);
 
+  /// Generic small-string preferences (viewer tool settings, per-document
+  /// reading positions). Not secrets, but this store is the app's existing
+  /// persistence path and keeps the degraded-mode fallback behaviour.
+  static const _prefPrefix = 'pref:';
+  Future<void> savePref(String key, String value) => _write('$_prefPrefix$key', value);
+  Future<String?> readPref(String key) => _read('$_prefPrefix$key');
+
   /// Generic namespaced entries for subsystems that manage their own keys
   /// (currently only the cookie jar's secure storage adapter in DioClient).
   /// Same never-throws / degraded-to-memory semantics as the typed entries.
@@ -121,7 +128,6 @@ class SecureStorageService {
     await _write(_vpnConfigKey, null);
     await _write(_vpnDeviceIdKey, null);
   }
-
   Future<void> clearAll() async {
     _mem.clear();
     try {

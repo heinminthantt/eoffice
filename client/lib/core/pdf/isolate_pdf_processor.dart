@@ -12,6 +12,7 @@ class IsolatePdfProcessor {
           'color': s.color,
           'thickness': s.thickness,
           'type': s.type,
+          'text': s.text,
         },).toList();
     return compute(_flattenEntry, _FlattenArgs(original, serial));
   }
@@ -35,6 +36,7 @@ Future<Uint8List> _flattenEntry(_FlattenArgs args) async {
       color: m['color'] as String,
       thickness: (m['thickness'] as num).toDouble(),
       type: m['type'] as String,
+      text: m['text'] as String?,
     );
   }).toList();
 
@@ -98,7 +100,19 @@ Future<Uint8List> _flattenEntry(_FlattenArgs args) async {
                           // pdf package: canvas.setAlpha not exposed; we use color opacity
                         }
 
-                        if (flipped.length == 1) {
+                        if (s.type == 'rectangle' && flipped.length >= 2) {
+                          final a = flipped.first, b = flipped.last;
+                          final rx = a.dx < b.dx ? a.dx : b.dx;
+                          final ry = a.dy < b.dy ? a.dy : b.dy;
+                          canvas.drawRect(rx, ry, (a.dx - b.dx).abs(), (a.dy - b.dy).abs());
+                          canvas.strokePath();
+                        } else if (s.type == 'text' && flipped.isNotEmpty) {
+                          // Marker only in this fallback flattener — the
+                          // server flatten is authoritative for text notes.
+                          final o = flipped.first;
+                          canvas.drawRect(o.dx, o.dy - 10, 10, 10);
+                          canvas.fillPath();
+                        } else if (flipped.length == 1) {
                           final o = flipped.first;
                           canvas.drawEllipse(o.dx - w / 2, o.dy - w / 2, w, w);
                           canvas.fillPath();
@@ -153,7 +167,8 @@ class _IsoStroke {
   final String color;
   final double thickness;
   final String type;
-  _IsoStroke({required this.pageNumber, required this.points, required this.color, required this.thickness, required this.type});
+  final String? text;
+  _IsoStroke({required this.pageNumber, required this.points, required this.color, required this.thickness, required this.type, this.text});
   bool get isHighlighter => type == 'highlighter';
 }
 

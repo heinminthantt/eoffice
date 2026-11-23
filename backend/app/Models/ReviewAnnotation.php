@@ -24,6 +24,8 @@ class ReviewAnnotation extends Model
         'color',
         'thickness',
         'annotation_type',
+        'text',
+        'font_size',
     ];
 
     protected function casts(): array
@@ -36,6 +38,7 @@ class ReviewAnnotation extends Model
             'width' => 'decimal:4',
             'height' => 'decimal:4',
             'thickness' => 'decimal:2',
+            'font_size' => 'decimal:2',
             'page_number' => 'integer',
         ];
     }

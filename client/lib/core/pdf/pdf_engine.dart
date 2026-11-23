@@ -17,12 +17,25 @@ class PdfDocumentHandle {
   PdfDocumentHandle(this.id, this.pages, {this.sourceName});
 }
 
+/// One annotation on a page. Despite the historical name, this is the
+/// typed annotation model (contract v2): [type] is one of
+/// pen / highlighter / eraser / line / rectangle / text.
+///
+/// Payload by type:
+/// - pen, highlighter: [points] is the freehand path.
+/// - line: [points] holds exactly the two endpoints.
+/// - rectangle: [points] holds two opposite corners; the rect sent to the
+///   server (x/y/width/height columns) is derived from them.
+/// - text: [points] holds the single anchor point (top-left), [text] the
+///   note body and [fontSize] its size in PDF points.
 class AnnotationStroke {
   final int pageNumber;
   final List<ui.Offset> points;
   final String color;
   final double thickness;
   final String type;
+  final String? text;
+  final double? fontSize;
 
   const AnnotationStroke({
     required this.pageNumber,
@@ -30,27 +43,70 @@ class AnnotationStroke {
     required this.color,
     required this.thickness,
     required this.type,
+    this.text,
+    this.fontSize,
   });
+
+  static const Set<String> knownTypes = {'pen', 'highlighter', 'eraser', 'line', 'rectangle', 'text'};
 
   bool get isEraser => type == 'eraser';
   bool get isHighlighter => type == 'highlighter';
+  bool get isRectangle => type == 'rectangle';
+  bool get isText => type == 'text';
 
-  bool get isValid => pageNumber >= 1 && points.isNotEmpty && thickness > 0 && thickness < 100 && _isValidHex(color);
+  /// Rectangle bounds in PDF points, derived from the two corner points.
+  /// Null for non-rectangle types or malformed payloads.
+  ui.Rect? get rect {
+    if (!isRectangle || points.length < 2) return null;
+    return ui.Rect.fromPoints(points[0], points[1]);
+  }
+
+  bool get isValid {
+    if (pageNumber < 1 || !_isValidHex(color)) return false;
+    if (isText) {
+      return points.isNotEmpty && (text?.trim().isNotEmpty ?? false);
+    }
+    if (isRectangle) {
+      final r = rect;
+      return r != null && r.width > 0 && r.height > 0;
+    }
+    return points.isNotEmpty && thickness > 0 && thickness < 100;
+  }
 
   static bool _isValidHex(String c) {
     final h = c.replaceAll('#', '');
     return RegExp(r'^([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$').hasMatch(h);
   }
 
-  Map<String, dynamic> toJson() => {
-        'page_number': pageNumber,
-        'stroke_points': points.map((p) => {'x': p.dx, 'y': p.dy}).toList(),
-        'color': color,
-        'thickness': thickness,
-        // Server contract (mirrors web: lines are sent as 2-point pen paths)
-        // only knows pen/highlighter/eraser — 'line' would 422 the whole save.
-        'annotation_type': type == 'line' ? 'pen' : type,
-      };
+  Map<String, dynamic> toJson() {
+    // Contract v2: the server now accepts line / rectangle / text natively.
+    // pen / highlighter / eraser payloads are byte-identical to contract v1.
+    final base = <String, dynamic>{
+      'page_number': pageNumber,
+      'stroke_points': points.map((p) => {'x': p.dx, 'y': p.dy}).toList(),
+      'color': color,
+      'thickness': thickness,
+      'annotation_type': type,
+    };
+    if (isRectangle) {
+      final r = rect;
+      if (r != null) {
+        base['x'] = r.left;
+        base['y'] = r.top;
+        base['width'] = r.width;
+        base['height'] = r.height;
+      }
+    }
+    if (isText) {
+      if (points.isNotEmpty) {
+        base['x'] = points.first.dx;
+        base['y'] = points.first.dy;
+      }
+      base['text'] = text ?? '';
+      base['font_size'] = fontSize ?? 16.0;
+    }
+    return base;
+  }
 
   /// Laravel decimal casts serialize numbers as strings ("3.00"); a plain
   /// `as num` cast throws on those and one bad stroke empties the overlay.
@@ -84,12 +140,36 @@ class AnnotationStroke {
       }
       return null;
     }).whereType<ui.Offset>().toList();
+    final type = (j['annotation_type'] as String?) ?? 'pen';
+    // Rectangle rows may arrive with an empty stroke_points and only the
+    // x/y/width/height columns set — rebuild the two corner points so the
+    // painter and re-save both see one canonical shape.
+    if (type == 'rectangle' && pts.length < 2) {
+      final x = _asDouble(j['x']);
+      final y = _asDouble(j['y']);
+      final w = _asDouble(j['width']);
+      final h = _asDouble(j['height']);
+      if (x != null && y != null && w != null && h != null) {
+        pts
+          ..clear()
+          ..add(ui.Offset(x, y))
+          ..add(ui.Offset(x + w, y + h));
+      }
+    }
+    // Text rows anchor on x/y when stroke_points is empty.
+    if (type == 'text' && pts.isEmpty) {
+      final x = _asDouble(j['x']);
+      final y = _asDouble(j['y']);
+      if (x != null && y != null) pts.add(ui.Offset(x, y));
+    }
     return AnnotationStroke(
       pageNumber: _asInt(j['page_number'], fallback: 1),
       points: pts,
       color: (j['color'] as String?) ?? '#111827',
       thickness: _asDouble(j['thickness']) ?? 2.0,
-      type: (j['annotation_type'] as String?) ?? 'pen',
+      type: type,
+      text: (j['text'] as String?),
+      fontSize: _asDouble(j['font_size']),
     );
   }
 }

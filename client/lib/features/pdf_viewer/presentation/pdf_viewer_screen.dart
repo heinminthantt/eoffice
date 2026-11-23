@@ -9,6 +9,7 @@ import '../../../../../l10n/app_localizations.dart';
 import '../../documents/data/document_model.dart';
 import '../logic/pdf_viewer_controller.dart';
 import '../logic/annotation_controller.dart';
+import '../logic/viewer_prefs.dart';
 import 'widgets/pdf_page_view.dart';
 import 'widgets/annotation_toolbar.dart';
 import '../../review/data/review_repository.dart';
@@ -43,6 +44,15 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
   bool _reviewBegun = false;
   bool _downloadingToDevice = false;
   bool _isFullscreen = false;
+  // The viewer opens in READ mode: pages scroll and zoom, but no drawing
+  // tool is armed until the reviewer taps Annotate (Xodo pattern).
+  bool _annotateMode = false;
+  // Real per-page sizes (PDF points), loaded once on open. All page
+  // navigation math uses cumulative offsets from these — never an
+  // equal-page-height assumption (R-6).
+  List<Size> _pageSizes = [];
+  double _listWidth = 0;
+  ProviderSubscription<AnnotationState>? _annSub;
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _listKey = GlobalKey();
 
@@ -54,11 +64,31 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
     // the detail fetch succeeds AND shows a reviewable status. A failed
     // fetch must never leave a REVIEWED document editable (R-11).
     _readOnly = widget.showAnnotations;
+    // Persist tool settings (global) and reading position (per document)
+    // whenever they change while this viewer is open.
+    _annSub = ref.listenManual(annotationControllerProvider, (prev, next) {
+      if (prev == null) return;
+      final prefs = ViewerPrefs(ref.read(secureStorageProvider));
+      if (_settingsSignature(prev) != _settingsSignature(next)) {
+        prefs.saveToolSettings(
+          ref.read(annotationControllerProvider.notifier).toolSettingsSnapshot(),
+        );
+      }
+      if (prev.currentPage != next.currentPage || prev.zoom != next.zoom) {
+        prefs.savePosition(widget.publicId, page: next.currentPage, zoom: next.zoom);
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) => _open());
   }
 
+  String _settingsSignature(AnnotationState s) =>
+      '${s.tool.name}|${s.penColor}|${s.penThickness}|${s.hlColor}|${s.hlThickness}'
+      '|${s.lineColor}|${s.lineThickness}|${s.shapeColor}|${s.shapeThickness}'
+      '|${s.textColor}|${s.textFontSize}';
+
   @override
   void dispose() {
+    _annSub?.close();
     _scrollController.dispose();
     super.dispose();
   }
@@ -102,6 +132,39 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
       final bytes = _bytes ?? await _downloadCurrent();
       _bytes = bytes;
       await ref.read(pdfViewerControllerProvider.notifier).openBytes(bytes);
+
+      // Per-page sizes for exact navigation offsets (R-6), plus the
+      // reviewer's persisted tool settings and this document's last
+      // reading position (page + zoom).
+      try {
+        final viewer = ref.read(pdfViewerControllerProvider);
+        final handle = viewer.doc;
+        if (handle != null) {
+          final engine = ref.read(pdfViewerControllerProvider.notifier).engine;
+          final sizes = <Size>[];
+          for (var i = 1; i <= handle.pages; i++) {
+            sizes.add(await engine.pageSize(handle, i));
+          }
+          if (mounted) setState(() => _pageSizes = sizes);
+
+          final prefs = ViewerPrefs(ref.read(secureStorageProvider));
+          final settings = await prefs.readToolSettings();
+          if (settings != null && mounted) {
+            ref.read(annotationControllerProvider.notifier).restoreToolSettings(settings);
+          }
+          final pos = await prefs.readPosition(widget.publicId);
+          if (pos != null && mounted) {
+            ref.read(annotationControllerProvider.notifier).setZoom(pos.zoom);
+            if (pos.page > 1 && pos.page <= handle.pages) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) _goToPage(pos.page, handle.pages);
+              });
+            }
+          }
+        }
+      } catch (e) {
+        debugPrint('Viewer state restore failed: $e');
+      }
 
       // Review strokes only belong in the admin review workspace. The
       // uploader's "view original" must stay clean, and the flattened
@@ -246,15 +309,44 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
     }
   }
 
+  /// Display height of one page item in the list, using the same width
+  /// math as PdfPageView (base width, zoom, clamp) plus its 10+10
+  /// vertical margin.
+  double _pageItemHeight(Size pdfSize, double zoom) {
+    final baseW = _listWidth > 800 ? 760.0 : _listWidth - 24;
+    final w = (baseW * zoom).clamp(240.0, 3200.0);
+    return w * pdfSize.height / pdfSize.width + 20;
+  }
+
+  /// Cumulative scroll offsets: offsets[i] is where page i+1 starts.
+  /// Built from each page's OWN size (R-6) — a short landscape page no
+  /// longer shifts every later page's target. Falls back to null when
+  /// sizes have not loaded or the count disagrees with the document.
+  List<double>? _pageOffsets(int total, double zoom) {
+    if (_pageSizes.length != total || total == 0 || _listWidth <= 0) return null;
+    final offsets = <double>[16.0]; // list top padding
+    var acc = 16.0;
+    for (final s in _pageSizes) {
+      acc += _pageItemHeight(s, zoom);
+      offsets.add(acc);
+    }
+    return offsets;
+  }
+
   void _goToPage(int page, int total) {
     if (page < 1 || page > total) return;
     ref.read(annotationControllerProvider.notifier).setPage(page);
-    // Rough estimate scroll to page
     if (_scrollController.hasClients) {
+      final zoom = ref.read(annotationControllerProvider).zoom;
+      final offsets = _pageOffsets(total, zoom);
       final max = _scrollController.position.maxScrollExtent;
-      final target = (page - 1) * (max / (total > 1 ? total - 1 : 1));
+      // Exact per-page offset when sizes are known; the old linear
+      // estimate only as a fallback before sizes load.
+      final target = offsets != null
+          ? offsets[page - 1]
+          : (page - 1) * (max / (total > 1 ? total - 1 : 1));
       _scrollController.animateTo(
-        target,
+        target.clamp(0.0, max).toDouble(),
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeOut,
       );
@@ -262,13 +354,23 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
   }
 
   /// The indicator used to lie: currentPage only changed via the arrows,
-  /// so scrolling by hand left it stuck. Sync it (same estimate the
-  /// arrows use, so round-trips stay consistent) when scrolling settles.
+  /// so scrolling by hand left it stuck. Sync it when scrolling settles,
+  /// using the same per-page offsets the arrows use (R-6).
   void _syncPageFromScroll(int total) {
     if (!_scrollController.hasClients || total <= 1) return;
     final pos = _scrollController.position;
     if (!pos.hasContentDimensions || pos.maxScrollExtent <= 0) return;
-    final page = ((pos.pixels / pos.maxScrollExtent) * (total - 1)).round() + 1;
+    final zoom = ref.read(annotationControllerProvider).zoom;
+    final offsets = _pageOffsets(total, zoom);
+    int page;
+    if (offsets != null) {
+      page = 1;
+      for (var i = 0; i < total; i++) {
+        if (pos.pixels >= offsets[i] - 1) page = i + 1;
+      }
+    } else {
+      page = ((pos.pixels / pos.maxScrollExtent) * (total - 1)).round() + 1;
+    }
     if (ref.read(annotationControllerProvider).currentPage != page.clamp(1, total)) {
       ref.read(annotationControllerProvider.notifier).setPage(page.clamp(1, total));
     }
@@ -281,14 +383,17 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
     final total = pdfState.totalPages == 0 ? 1 : pdfState.totalPages;
     final isAdmin = ref.watch(roleProvider).valueOrNull == 'admin';
     final canAnnotate = isAdmin && !_readOnly;
+    _listWidth = MediaQuery.sizeOf(context).width;
+    // Read mode by default: annotation gestures arm only in annotate mode.
+    final annotating = canAnnotate && _annotateMode;
     // Drawing tools claim vertical drags; if the page list stays scrollable
     // the gesture arena hands vertical strokes to the scroller instead of
     // the annotation canvas. Lock scrolling while a draw tool is active.
     // The hand tool always locks: the page pans itself on both axes (free
     // diagonal movement), and a scrollable parent would steal the vertical
     // component back — one axis each, never diagonal.
-    final drawing = canAnnotate && ann.tool != Tool.hand;
-    final handPanning = ann.tool == Tool.hand;
+    final drawing = annotating && ann.tool != Tool.hand;
+    final handPanning = annotating && ann.tool == Tool.hand;
     final listLocked = drawing || handPanning;
 
     final docTitle = _docDetail?.title ?? widget.documentTitle;
@@ -557,7 +662,7 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
                             key: ValueKey(
                                 '${pdfState.doc?.id ?? 'nodoc'}_$page'),
                             pageNumber: page,
-                            editable: canAnnotate,
+                            editable: annotating,
                             verticalController: _scrollController,
                             listKey: _listKey,
                           );
@@ -619,7 +724,11 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
                       child: Center(
                         child: AnnotationToolbar(
                           isFullscreen: _isFullscreen,
-                          editable: canAnnotate,
+                          editable: annotating,
+                          canAnnotate: canAnnotate,
+                          onToggleAnnotate: canAnnotate
+                              ? () => setState(() => _annotateMode = !_annotateMode)
+                              : null,
                           onToggleFullscreen: () {
                             setState(() => _isFullscreen = !_isFullscreen);
                           },

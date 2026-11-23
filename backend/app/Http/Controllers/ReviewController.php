@@ -74,11 +74,16 @@ class ReviewController extends Controller
                     'y' => $annotation['y'] ?? null,
                     'width' => $annotation['width'] ?? null,
                     'height' => $annotation['height'] ?? null,
-                    'stroke_points' => $annotation['stroke_points'],
+                    // Contract v2: rectangle rows may omit stroke_points
+                    // (geometry lives in x/y/width/height) and text rows
+                    // carry text/font_size; the column stays non-null.
+                    'stroke_points' => $annotation['stroke_points'] ?? [],
                     'pressure' => $annotation['pressure'] ?? null,
                     'color' => $annotation['color'],
-                    'thickness' => $annotation['thickness'],
+                    'thickness' => $annotation['thickness'] ?? 1,
                     'annotation_type' => $annotation['annotation_type'],
+                    'text' => $annotation['text'] ?? null,
+                    'font_size' => $annotation['font_size'] ?? null,
                 ]);
             }
 

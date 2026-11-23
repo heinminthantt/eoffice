@@ -1970,6 +1970,42 @@ abstract class AppLocalizations {
   /// **'Straight line — tap again for colors'**
   String get toolLine;
 
+  /// No description provided for @toolRect.
+  ///
+  /// In en, this message translates to:
+  /// **'Rectangle — tap again for colors'**
+  String get toolRect;
+
+  /// No description provided for @toolText.
+  ///
+  /// In en, this message translates to:
+  /// **'Text note — tap a page to place it'**
+  String get toolText;
+
+  /// No description provided for @toolAnnotate.
+  ///
+  /// In en, this message translates to:
+  /// **'Annotate'**
+  String get toolAnnotate;
+
+  /// No description provided for @toolDoneAnnotating.
+  ///
+  /// In en, this message translates to:
+  /// **'Done annotating'**
+  String get toolDoneAnnotating;
+
+  /// No description provided for @textNoteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add text note'**
+  String get textNoteTitle;
+
+  /// No description provided for @textNoteHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Type the note'**
+  String get textNoteHint;
+
   /// No description provided for @toolEraser.
   ///
   /// In en, this message translates to:
