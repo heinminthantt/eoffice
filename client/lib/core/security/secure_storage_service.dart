@@ -97,6 +97,13 @@ class SecureStorageService {
   Future<void> saveUserDept(String v) => _write(_deptKey, v);
   Future<String?> readUserDept() => _read(_deptKey);
 
+  /// Generic namespaced entries for subsystems that manage their own keys
+  /// (currently only the cookie jar's secure storage adapter in DioClient).
+  /// Same never-throws / degraded-to-memory semantics as the typed entries.
+  Future<String?> readEntry(String key) => _read(key);
+  Future<void> writeEntry(String key, String value) => _write(key, value);
+  Future<void> deleteEntry(String key) => _write(key, null);
+
   Future<void> clearAll() async {
     _mem.clear();
     try {

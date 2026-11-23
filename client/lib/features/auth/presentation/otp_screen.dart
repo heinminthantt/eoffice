@@ -10,8 +10,8 @@ import '../../notifications/data/notification_provider.dart';
 
 /// Second login step: 6-digit SMS code after a correct password.
 class OtpScreen extends ConsumerStatefulWidget {
-  final int? userId;
-  const OtpScreen({super.key, this.userId});
+  final String? challengeToken;
+  const OtpScreen({super.key, this.challengeToken});
 
   @override
   ConsumerState<OtpScreen> createState() => _OtpScreenState();
@@ -29,8 +29,8 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
   }
 
   Future<void> _verify() async {
-    final userId = widget.userId ?? ref.read(authRepoProvider).pendingTwoFactorUserId;
-    if (userId == null) {
+    final challengeToken = widget.challengeToken ?? ref.read(authRepoProvider).pendingTwoFactorChallengeToken;
+    if (challengeToken == null) {
       setState(() => _error = AppLocalizations.of(context)!.sessionExpired);
       return;
     }
@@ -44,7 +44,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
     });
     try {
       final ok = await ref.read(authRepoProvider).verifyTwoFactor(
-            userId: userId,
+            challengeToken: challengeToken,
             code: _code.text.trim(),
           );
       if (!ok) throw Exception('Invalid or expired code.');

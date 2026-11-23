@@ -19,7 +19,6 @@ dependencies:
   cookie_jar: ^4.0.8
   flutter_secure_storage: ^11.2.0
   crypto: ^3.0.6
-  encrypt: ^5.0.3
   screen_protector: ^1.5.3
   pdfrx: ^2.6.1
   pdf: ^3.11.3

@@ -16,14 +16,17 @@ High-performance + secure Flutter port of `src/` (Laravel + Vue). Keeps Laravel 
 ## Security (fixes SECURITY_AUDIT.md issues on client side)
 
 - `flutter_secure_storage` (Keystore/Keychain/DPAPI) for tokens — never plain prefs
-- Certificate pinning via `DioClient` (add SPKI for prod)
+- Session cookies persisted via flutter_secure_storage too (Batch 8, S-6), with expiry honoured
+- Certificate pinning via `DioClient` (Batch 8, S-9): SPKI SHA-256 pins are read from `AppConfig.certificatePins` and enforced only when that list is non-empty; empty (the default) leaves platform TLS validation untouched. Obtain a pin with:
+  `openssl s_client -connect HOST:443 -servername HOST </dev/null 2>/dev/null | openssl x509 -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64`
+  Add the next certificate's pin before rotating, or the app will reject the rotated certificate. Note dart:io consults the pin callback for certificates the platform does not itself trust (self-signed / private CA), which is the self-hosted deployment case.
 - SHA-256 hash verification after download (isolate) — matches backend `sha256_hash`
 - `%PDF-` header + `%%EOF` trailer validation in isolate
 - `storage_path` filtered in `DocumentModel.fromJson` (H-01 leak prevention)
 - `ScreenProtector.preventScreenshotOn()` — FLAG_SECURE Android, protectDataLeakage iOS/Windows
 - 15-minute idle timeout (`SecureScreenWrapper`) — matches audit requirement
 - No `getClientOriginalName` reflected unsanitized — filename sanitized before display
-- Offline encrypted cache (`EncryptionService` AES-256-GCM) — key derived from token
+- No client-side PDF encryption: an unused AES-GCM/KDF helper (`EncryptionService`) was removed in Batch 8; the file now holds only the PDF byte helpers (`PdfByteInspector`, formerly `EncryptionService`)
 
 ## Performance
 

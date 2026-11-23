@@ -134,8 +134,8 @@ class _SecureDocAppState extends ConsumerState<SecureDocApp> {
           path: '/otp',
           pageBuilder: (c, s) {
             final extra = s.extra as Map<String, dynamic>?;
-            final id = extra?['userId'];
-            return govPage(key: s.pageKey, child: OtpScreen(userId: id is int ? id : int.tryParse('$id')));
+            final token = extra?['challengeToken'];
+            return govPage(key: s.pageKey, child: OtpScreen(challengeToken: token is String ? token : null));
           },
         ),
         GoRoute(

@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:cookie_jar/cookie_jar.dart';
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
+import 'package:dio/io.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 import 'package:dio_smart_retry/dio_smart_retry.dart';
 import 'package:flutter/foundation.dart';
@@ -47,10 +49,27 @@ class DioClient {
       maxRedirects: 0,
     ));
 
-    // Start with an in-memory cookie jar — PersistCookieJar without a storage
-    // path defaults to '.cookies' in the current dir, which is read-only on Android.
-    // _ensureCookieJarStorage() upgrades this same jar object to persistent
-    // storage once path_provider resolves the app data directory, so no
+    // S-9: SPKI certificate pinning, enforced ONLY when pins are configured
+    // in AppConfig (empty by default). With no pins configured the adapter
+    // is never touched and platform TLS validation behaves exactly as
+    // before. dart:io consults badCertificateCallback for certificates the
+    // platform does not itself trust (self-signed / private CA, the
+    // self-hosted deployment case): the connection is then accepted only
+    // when the leaf certificate's SPKI SHA-256 matches a configured pin.
+    final pins = config.certificatePins;
+    if (pins.isNotEmpty) {
+      dio.httpClientAdapter = IOHttpClientAdapter(
+        createHttpClient: () {
+          final client = HttpClient();
+          client.badCertificateCallback =
+              (cert, host, port) => _spkiPinMatches(cert, pins);
+          return client;
+        },
+      );
+    }
+
+    // Start with an in-memory cookie jar. _ensureCookieJarStorage()
+    // upgrades this same jar object to persistent secure storage, so no
     // interceptor ever needs to be replaced mid-flight.
     // (CookieManager holds its jar by reference and Dio snapshots interceptor
     // objects per request — swapping managers loses the in-flight response's
@@ -101,7 +120,9 @@ class DioClient {
             final retry = await dio.fetch(
                 res.requestOptions..extra['inertiaRetried'] = true);
             return handler.resolve(retry);
-          } catch (_) {}
+          } catch (e) {
+            if (kDebugMode) debugPrint('Inertia 409 retry failed: $e');
+          }
         }
         handler.next(res);
       },
@@ -110,7 +131,9 @@ class DioClient {
           await storage.deleteToken();
           try {
             await _cookieJar.deleteAll();
-          } catch (_) {}
+          } catch (err) {
+            if (kDebugMode) debugPrint('Cookie jar clear on 401 failed: $err');
+          }
         }
         handler.next(e);
       },
@@ -130,14 +153,28 @@ class DioClient {
     }
   }
 
-  /// Upgrade the shared jar to persistent storage on the device filesystem.
-  /// Runs inside onRequest before the first dispatch, so no response can
-  /// ever land in the discarded in-memory store.
+  /// Upgrade the shared jar to persistent storage. Runs inside onRequest
+  /// before the first dispatch, so no response can ever land in the
+  /// discarded in-memory store.
+  ///
+  /// Batch 8 (S-6): persistence is now flutter_secure_storage (OS keystore)
+  /// via [_SecureCookieStorage], not plaintext files. The documents
+  /// directory is only resolved to clean up the legacy plaintext
+  /// `.cookies` directory written by older builds.
   Future<void> _ensureCookieJarStorage() async {
     if (_cookieJarReady) return;
     try {
-      final dir = await getApplicationDocumentsDirectory();
-      await _cookieJar.ensurePersistent('${dir.path}/.cookies');
+      String? legacyPath;
+      try {
+        final dir = await getApplicationDocumentsDirectory();
+        legacyPath = '${dir.path}/.cookies';
+      } catch (e) {
+        if (kDebugMode) debugPrint('Cookie legacy path lookup failed: $e');
+      }
+      await _cookieJar.ensurePersistent(
+        storage: _SecureCookieStorage(storage),
+        legacyPath: legacyPath,
+      );
       _cookieJarReady = true;
     } catch (e) {
       if (kDebugMode) debugPrint('Cookie jar storage init failed: $e');
@@ -153,7 +190,9 @@ class DioClient {
     try {
       await dio.get('/sanctum/csrf-cookie',
           options: Options(headers: {'Accept': 'application/json'}));
-    } catch (_) {}
+    } catch (e) {
+      if (kDebugMode) debugPrint('CSRF cookie seed failed: $e');
+    }
   }
 
   /// Extract the XSRF token from stored cookies (URL-decoded)
@@ -170,7 +209,9 @@ class DioClient {
           }
         }
       }
-    } catch (_) {}
+    } catch (e) {
+      if (kDebugMode) debugPrint('XSRF token read failed: $e');
+    }
     return null;
   }
 
@@ -178,7 +219,9 @@ class DioClient {
   Future<void> clearCookies() async {
     try {
       await _cookieJar.deleteAll();
-    } catch (_) {}
+    } catch (e) {
+      if (kDebugMode) debugPrint('Cookie jar clear failed: $e');
+    }
   }
 
   static String sanitizeRequestId(String v) {
@@ -216,7 +259,9 @@ class DioClient {
         final v = _parseInertiaVersion(page);
         if (v != null && v.isNotEmpty) _inertiaVersion = v;
       }
-    } catch (_) {}
+    } catch (e) {
+      if (kDebugMode) debugPrint('Inertia version harvest failed: $e');
+    }
     _inertiaVersion ??= stashed;
   }
 
@@ -231,7 +276,9 @@ class DioClient {
         final v = decoded['version']?.toString();
         if (v != null && v.isNotEmpty) return v;
       }
-    } catch (_) {}
+    } catch (e) {
+      if (kDebugMode) debugPrint('Inertia version JSON parse failed: $e');
+    }
     return RegExp(r'"version"\s*:\s*"([^"]+)"').firstMatch(page)?.group(1);
   }
 
@@ -314,14 +361,65 @@ class DioClient {
         // Absolute URL — extract path + query
         return uri.path + (uri.query.isNotEmpty ? '?${uri.query}' : '');
       }
-    } catch (_) {}
+    } catch (e) {
+      if (kDebugMode) debugPrint('Redirect location parse failed: $e');
+    }
     return location;
+  }
+
+  /// True when the leaf certificate's SubjectPublicKeyInfo SHA-256 (base64)
+  /// is one of [pins]. Fails closed on an unparsable certificate.
+  static bool _spkiPinMatches(X509Certificate cert, List<String> pins) {
+    final spki = _spkiDer(cert.der);
+    if (spki == null) return false;
+    final digest = base64Encode(sha256.convert(spki).bytes);
+    return pins.contains(digest);
+  }
+
+  /// (headerBytes, contentBytes) of the DER TLV starting at [off].
+  static (int, int) _derTlv(Uint8List b, int off) {
+    var i = off + 1; // tag byte (the fields walked here use single-byte tags)
+    final first = b[i++];
+    var len = 0;
+    if (first & 0x80 == 0) {
+      len = first;
+    } else {
+      final n = first & 0x7F;
+      for (var k = 0; k < n; k++) {
+        len = (len << 8) | b[i++];
+      }
+    }
+    return (i - off, len);
+  }
+
+  /// The DER bytes of the SubjectPublicKeyInfo inside a DER certificate:
+  /// Certificate SEQ -> TBSCertificate SEQ -> optional [0] version, then
+  /// serial, signature, issuer, validity, subject -> SPKI SEQ.
+  static Uint8List? _spkiDer(Uint8List certDer) {
+    try {
+      var (h, _) = _derTlv(certDer, 0);
+      var off = h;
+      (h, _) = _derTlv(certDer, off); // TBSCertificate SEQUENCE
+      off += h;
+      if (certDer[off] == 0xA0) {
+        final (hh, ll) = _derTlv(certDer, off); // [0] version
+        off += hh + ll;
+      }
+      for (var i = 0; i < 5; i++) {
+        final (hh, ll) = _derTlv(certDer, off);
+        off += hh + ll;
+      }
+      final (hh, ll) = _derTlv(certDer, off); // SubjectPublicKeyInfo
+      return Uint8List.sublistView(certDer, off, off + hh + ll);
+    } catch (_) {
+      return null;
+    }
   }
 }
 
-/// CookieJar that starts in-memory and upgrades to file-backed storage once
-/// the app directory is known. The object identity never changes, so the
-/// single CookieManager keeps working across the upgrade with zero loss:
+/// CookieJar that starts in-memory and upgrades to persistent storage once
+/// the app is ready. The object identity never changes, so the single
+/// CookieManager keeps working across the upgrade with zero loss:
 /// every request awaits the upgrade in onRequest before dispatch.
 class _UpgradableJar implements CookieJar {
   CookieJar _inner = DefaultCookieJar();
@@ -330,15 +428,30 @@ class _UpgradableJar implements CookieJar {
   @override
   bool get ignoreExpires => _inner.ignoreExpires;
 
-  Future<void> ensurePersistent(String path) async {
+  Future<void> ensurePersistent({
+    required Storage storage,
+    String? legacyPath,
+  }) async {
     if (_upgraded) return;
-    final cookieDir = Directory(path);
-    if (!cookieDir.existsSync()) cookieDir.createSync(recursive: true);
     _inner = PersistCookieJar(
-      ignoreExpires: true,
-      storage: FileStorage(path),
+      // Batch 8 (S-6): honour cookie expiry (was ignoreExpires: true, which
+      // kept expired session cookies alive indefinitely) and persist via
+      // the supplied secure storage instead of plaintext files.
+      ignoreExpires: false,
+      storage: storage,
     );
     _upgraded = true;
+    // Best-effort removal of the legacy plaintext `.cookies` directory
+    // written by older builds. The storage move signs users out once;
+    // nothing else reads that directory.
+    if (legacyPath != null) {
+      try {
+        final legacy = Directory(legacyPath);
+        if (await legacy.exists()) await legacy.delete(recursive: true);
+      } catch (e) {
+        if (kDebugMode) debugPrint('Legacy cookie dir cleanup failed: $e');
+      }
+    }
   }
 
   @override
@@ -354,4 +467,40 @@ class _UpgradableJar implements CookieJar {
   @override
   Future<void> delete(Uri uri, [bool withDomainSharedCookie = false]) =>
       _inner.delete(uri, withDomainSharedCookie);
+}
+
+/// cookie_jar [Storage] backed by flutter_secure_storage (through
+/// [SecureStorageService]) so session cookies, the real credential, are
+/// encrypted at rest by the OS keystore instead of plaintext files (S-6).
+/// Keys are prefixed so they cannot collide with the app's own entries;
+/// SecureStorageService.clearAll() on logout wipes them with everything
+/// else. In SecureStorageService's degraded mode (keychain unreachable)
+/// entries fall back to memory, so login keeps working but cookies do not
+/// survive a restart — the same trade-off the service already documents.
+/// Flagged: needs compile/run verification with the pinned cookie_jar.
+class _SecureCookieStorage implements Storage {
+  final SecureStorageService _secure;
+  _SecureCookieStorage(this._secure);
+
+  static String _k(String key) => 'cookiejar:$key';
+
+  @override
+  Future<void> init(bool persistSession, bool ignoreExpires) async {}
+
+  @override
+  Future<String?> read(String key) => _secure.readEntry(_k(key));
+
+  @override
+  Future<void> write(String key, String value) =>
+      _secure.writeEntry(_k(key), value);
+
+  @override
+  Future<void> delete(String key) => _secure.deleteEntry(_k(key));
+
+  @override
+  Future<void> deleteAll(List<String> keys) async {
+    for (final key in keys) {
+      await _secure.deleteEntry(_k(key));
+    }
+  }
 }

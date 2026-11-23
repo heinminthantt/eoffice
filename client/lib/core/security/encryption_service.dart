@@ -1,36 +1,19 @@
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:crypto/crypto.dart';
-import 'package:encrypt/encrypt.dart';
 
-class EncryptionService {
-  static Key deriveKey(String token, String salt) {
-    // ponytail: iterative SHA-256, not PBKDF2 — migrate to cryptography pkg when rotation allows.
-    List<int> key = utf8.encode(token + salt);
-    for (var i = 0; i < 100000; i++) {
-      key = sha256.convert(key).bytes;
-    }
-    return Key(Uint8List.fromList(key.sublist(0, 32)));
-  }
-
-  static Uint8List encryptBytes(Uint8List plain, Key key) {
-    final iv = IV.fromSecureRandom(12);
-    final encrypter = Encrypter(AES(key, mode: AESMode.gcm));
-    final enc = encrypter.encryptBytes(plain, iv: iv);
-    // store: iv (12) + ciphertext
-    return Uint8List.fromList(iv.bytes + enc.bytes);
-  }
-
-  static Uint8List decryptBytes(Uint8List encrypted, Key key) {
-    if (encrypted.length < 12) {
-      throw const FormatException('Corrupted encrypted data: payload shorter than 12-byte IV');
-    }
-    final iv = IV(Uint8List.fromList(encrypted.sublist(0, 12)));
-    final ct = Encrypted(Uint8List.fromList(encrypted.sublist(12)));
-    final encrypter = Encrypter(AES(key, mode: AESMode.gcm));
-    return Uint8List.fromList(encrypter.decryptBytes(ct, iv: iv));
-  }
-
+/// Helpers for inspecting downloaded PDF bytes.
+///
+/// This file used to be `EncryptionService`: an iterative-SHA-256 KDF plus
+/// AES-GCM helpers that had NO callers anywhere in the app (downloaded PDFs
+/// are never encrypted at rest by the client). The dead crypto was removed
+/// in Batch 8 along with the `encrypt` package dependency; what remains is
+/// the part that is actually used — validating and describing PDF bytes.
+///
+/// The class is renamed honestly to [PdfByteInspector]. The old name stays
+/// as a typedef alias so existing call sites (and tests written against
+/// `EncryptionService.isValidPdfHeader`) keep compiling; new code should
+/// use [PdfByteInspector].
+class PdfByteInspector {
   /// Validate PDF header + trailer off main thread if needed
   static bool isValidPdfHeader(Uint8List bytes) {
     if (bytes.length < 5) return false;
@@ -52,3 +35,7 @@ class EncryptionService {
         '${bytes.length} bytes: "$short"';
   }
 }
+
+/// Backwards-compatible alias for the pre-rename name. Do not use in new
+/// code; this class does not encrypt anything.
+typedef EncryptionService = PdfByteInspector;

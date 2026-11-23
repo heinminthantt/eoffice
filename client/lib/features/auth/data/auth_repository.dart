@@ -8,10 +8,12 @@ class AuthRepository {
   final SecureStorageService storage;
   AuthRepository(this.client, this.storage);
 
-  /// Pending 2FA challenge user id (set when login answers two_factor_required).
-  int? pendingTwoFactorUserId;
+  /// Pending 2FA challenge token (set when login answers
+  /// two_factor_required). Opaque and short-lived: the backend binds the
+  /// SMS challenge to this token, never to a client-supplied user id.
+  String? pendingTwoFactorChallengeToken;
 
-  /// 'ok' | 'two_factor' (check [pendingTwoFactorUserId]) — throws on failure.
+  /// 'ok' | 'two_factor' (check [pendingTwoFactorChallengeToken]) — throws on failure.
   Future<String> login({
     required String email,
     required String password,
@@ -36,9 +38,17 @@ class AuthRepository {
     // 2FA step-up: password right, SMS code required (JSON either way).
     final twoFactor = res.data is Map && res.data['two_factor_required'] == true;
     if (twoFactor) {
-      final id = res.data['user_id'];
-      pendingTwoFactorUserId = id is int ? id : int.tryParse('$id');
-      return 'two_factor';
+      final token = res.data['challenge_token'];
+      if (token is String && token.isNotEmpty) {
+        pendingTwoFactorChallengeToken = token;
+        return 'two_factor';
+      }
+      // An older backend still answers with a raw user_id. There is no safe
+      // way to complete the challenge against it (the verify endpoint now
+      // requires the bound challenge token), so fail readably instead of
+      // crashing or sending a user_id the server will not accept.
+      throw Exception(
+          'Two-factor sign-in needs a server update. Please contact your administrator.');
     }
 
     // Laravel/Inertia successful login: 302 redirect away from /login
@@ -71,13 +81,13 @@ class AuthRepository {
 
   /// Complete the SMS challenge. Backend answers JSON ({ok:true} or 422
   /// {message}) since the client always sends Accept: application/json.
-  Future<bool> verifyTwoFactor({required int userId, required String code}) async {
+  Future<bool> verifyTwoFactor({required String challengeToken, required String code}) async {
     final res = await client.dio.post('/2fa/verify', data: {
-      'user_id': userId,
+      'challenge_token': challengeToken,
       'code': code,
     });
     if (res.statusCode == 200 && res.data is Map && res.data['ok'] == true) {
-      pendingTwoFactorUserId = null;
+      pendingTwoFactorChallengeToken = null;
       await storage.saveToken(SecureStorageService.sessionActiveToken);
       await _storeRole();
       return true;
