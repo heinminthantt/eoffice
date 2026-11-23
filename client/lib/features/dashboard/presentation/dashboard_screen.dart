@@ -31,8 +31,11 @@ class DashboardScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(dashboardProvider);
+    final t = context.gov;
 
-    return async.when(
+    return ColoredBox(
+      color: t.canvas,
+      child: async.when(
       loading: () => ListView(
         padding: const EdgeInsets.symmetric(vertical: 8),
         children: const [
@@ -49,7 +52,8 @@ class DashboardScreen extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(vertical: 24),
         children: [GovErrorView(message: e.toString(), onRetry: () => ref.refresh(dashboardProvider))],
       ),
-      data: (data) => _buildContent(context, ref, data),
+        data: (data) => _buildContent(context, ref, data),
+      ),
     );
   }
 
@@ -62,13 +66,7 @@ class DashboardScreen extends ConsumerWidget {
     final userName = (authUser['name'] ?? 'there').toString();
     final firstName = userName.trim().split(' ').firstWhere((e) => e.isNotEmpty, orElse: () => 'there');
     final stats = _asMap(data['stats']);
-    final recentRaw = _asList(data['recentDocuments']).isNotEmpty
-        ? _asList(data['recentDocuments'])
-        : _asList(data['recent']);
-    final recent = recentRaw
-        .whereType<Map>()
-        .map((e) => DocumentModel.fromJson(Map<String, dynamic>.from(e)))
-        .toList();
+    final recent = _recentCache[data] ??= _parseRecent(data);
 
     final drafts = (stats['drafts'] as num?)?.toInt() ?? 0;
     final underReview = (stats['under_review'] as num?)?.toInt() ?? 0;
@@ -226,6 +224,21 @@ class _UploadCta extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Parsed recent-documents per response-map identity: _buildContent runs
+/// on every build, and re-parsing the same payload each time was pure waste.
+/// The provider hands a fresh map per fetch, so identity is a safe key.
+final _recentCache = Expando<List<DocumentModel>>('dashboardRecent');
+
+List<DocumentModel> _parseRecent(Map<String, dynamic> data) {
+  final recentRaw = _asList(data['recentDocuments']).isNotEmpty
+      ? _asList(data['recentDocuments'])
+      : _asList(data['recent']);
+  return recentRaw
+      .whereType<Map>()
+      .map((e) => DocumentModel.fromJson(Map<String, dynamic>.from(e)))
+      .toList();
 }
 
 /// Backend serializes empty PHP arrays as JSON [] instead of {} —

@@ -801,7 +801,7 @@ class GovSectionLabel extends StatelessWidget {
 }
 
 /// Search field with icon + clear button, dense height, debounced by caller.
-class GovSearchField extends StatelessWidget {
+class GovSearchField extends StatefulWidget {
   final ValueChanged<String> onChanged;
   final String hint;
   final TextEditingController? controller;
@@ -809,10 +809,31 @@ class GovSearchField extends StatelessWidget {
   const GovSearchField({super.key, required this.onChanged, this.hint = 'Search…', this.controller});
 
   @override
+  State<GovSearchField> createState() => _GovSearchFieldState();
+}
+
+class _GovSearchFieldState extends State<GovSearchField> {
+  // The fallback controller lives in state: previously a new one was
+  // allocated inside build() on every rebuild, churning controller identity
+  // (and dropping the _SearchInner listener registration with it).
+  TextEditingController? _owned;
+
+  TextEditingController get _ctrl => widget.controller ?? (_owned ??= TextEditingController());
+
+  @override
+  void dispose() {
+    _owned?.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final ctrl = controller ?? TextEditingController();
-    final owned = controller == null;
-    return _SearchInner(controller: ctrl, owned: owned, hint: hint, onChanged: onChanged);
+    return _SearchInner(
+      controller: _ctrl,
+      owned: widget.controller == null,
+      hint: widget.hint,
+      onChanged: widget.onChanged,
+    );
   }
 }
 
@@ -839,7 +860,8 @@ class _SearchInnerState extends State<_SearchInner> {
   @override
   void dispose() {
     widget.controller.removeListener(_onText);
-    if (widget.owned) widget.controller.dispose();
+    // The controller is owned (and disposed) by GovSearchField's state or by
+    // the caller — never here.
     super.dispose();
   }
 
@@ -886,11 +908,33 @@ class GovSkeleton extends StatefulWidget {
 }
 
 class _GovSkeletonState extends State<GovSkeleton> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat(reverse: true);
+  // Created ONLY when no shared pulse is supplied — previously every block
+  // spun up its own repeating controller even when the parent passed one,
+  // so a 6-row skeleton ran ~19 tickers at once.
+  AnimationController? _c;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.pulse == null) {
+      _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat(reverse: true);
+    }
+  }
+
+  @override
+  void didUpdateWidget(GovSkeleton old) {
+    super.didUpdateWidget(old);
+    if (widget.pulse == null && _c == null) {
+      _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat(reverse: true);
+    } else if (widget.pulse != null && _c != null) {
+      _c!.dispose();
+      _c = null;
+    }
+  }
 
   @override
   void dispose() {
-    _c.dispose();
+    _c?.dispose();
     super.dispose();
   }
 
@@ -905,7 +949,7 @@ class _GovSkeletonState extends State<GovSkeleton> with SingleTickerProviderStat
     // ponytail: FadeTransition = layer-only opacity, no per-tick rebuild
     // (AnimatedBuilder+Opacity rebuilt the subtree every tick).
     return FadeTransition(
-      opacity: widget.pulse ?? _c,
+      opacity: widget.pulse ?? _c!,
       child: block,
     );
   }
@@ -1447,20 +1491,35 @@ class GovTableAction extends StatelessWidget {
   }
 }
 
-/// Smooth route transition for go_router: quick fade only. Slide + nested
-/// AnimatedSwitchers composited two pages per frame and janked on all
-/// devices — one cheap fade is the single transition source.
+/// Smooth route transition for go_router. Slide + nested AnimatedSwitchers
+/// composited two pages per frame and janked on all devices, and a pure
+/// fade-in cross-blended the incoming page over the still-opaque outgoing
+/// page (old content showed through, then popped out). Now: the incoming
+/// page fades in with a barely-there rise while the outgoing page fades out
+/// via [secondaryAnimation], and routed screens paint their own opaque
+/// canvas background, so the blend is background-over-background, never
+/// content-over-content. Animations are built with drive()/Tween chains —
+/// no CurvedAnimation is allocated per navigation (the old one leaked).
 Page<dynamic> govPage({required LocalKey key, required Widget child}) {
   return CustomTransitionPage(
     key: key,
     child: child,
-    transitionDuration: GovMotion.fast,
+    opaque: true,
+    transitionDuration: GovMotion.medium,
     reverseTransitionDuration: GovMotion.fast,
     transitionsBuilder: (context, animation, secondary, child) {
-      final fade = CurvedAnimation(parent: animation, curve: GovMotion.ease);
+      final curved = animation.drive(CurveTween(curve: GovMotion.ease));
+      final fadeOut = secondary.drive(
+        Tween<double>(begin: 1, end: 0).chain(CurveTween(curve: GovMotion.ease)),
+      );
       return FadeTransition(
-        opacity: fade,
-        child: child,
+        opacity: fadeOut,
+        child: SlideTransition(
+          position: curved.drive(
+            Tween<Offset>(begin: const Offset(0, 0.015), end: Offset.zero),
+          ),
+          child: FadeTransition(opacity: curved, child: child),
+        ),
       );
     },
   );

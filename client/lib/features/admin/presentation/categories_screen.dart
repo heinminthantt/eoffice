@@ -153,11 +153,14 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: 40),
-      child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
+    return ColoredBox(
+      color: context.gov.canvas,
+      child: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
         GovPageHeader(
           title: AppLocalizations.of(context)!.manageCatsT,
           subtitle: AppLocalizations.of(context)!.manageCatsSub,
@@ -285,184 +288,55 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
         if (_loading)
           LinearProgressIndicator(color: context.gov.accent),
 
+              ],
+            ),
+          ),
+
         // Categories Table / Card list mirroring Admin/Categories/Index.vue:32-81
-        LayoutBuilder(
+        // SliverLayoutBuilder is the sliver twin of the old LayoutBuilder:
+        // mobile cards and desktop table rows are now lazy SliverLists
+        // instead of one eager Column/Table built in full.
+        SliverLayoutBuilder(
           builder: (context, constraints) {
-            final isDesktop = constraints.maxWidth >= 720;
+            final isDesktop = constraints.crossAxisExtent >= 720;
 
             if (_cats.isEmpty && !_loading) {
-              return Center(
+              return SliverToBoxAdapter(
+                child: Center(
                   child: Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Text(AppLocalizations.of(context)!.noCatsFound,
-                          style: TextStyle(color: context.gov.ink2))));
-            }
-
-            if (!isDesktop) {
-              // Mobile cards
-              return Column(
-                children: _cats.map((cat) {
-                  final isActive = cat['is_active'] == true;
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: context.gov.surface,
-                      border: Border.all(color: context.gov.border),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(cat['name'] ?? '',
-                                style: TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 14,
-                                    color: context.gov.ink)),
-                            Text(
-                              isActive ? AppLocalizations.of(context)!.activeT : AppLocalizations.of(context)!.inactiveT,
-                              style: TextStyle(
-                                color: isActive
-                                    ? context.gov.positive
-                                    : context.gov.ink2,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text('${cat['code']} · order ${cat['sort_order']}',
-                            style: govMonoStyle.copyWith(
-                                fontSize: 11,
-                                color: context.gov.ink2)),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                                child: GovButton.secondary(
-                                    onPressed: () => _startEdit(cat),
-                                    child: Text(AppLocalizations.of(context)!.editB))),
-                            const SizedBox(width: 8),
-                            Expanded(
-                                child: GovButton.secondary(
-                                    onPressed: () => _toggleActive(cat),
-                                    child: Text(
-                                        isActive ? AppLocalizations.of(context)!.deactivateB : AppLocalizations.of(context)!.activateB))),
-                            const SizedBox(width: 8),
-                            GovButton.danger(
-                                onPressed: () =>
-                                    setState(() => _deleteTarget = cat),
-                                child: Text(AppLocalizations.of(context)!.deleteB)),
-                          ],
-                        ),
-                      ],
-                    ),
-                  );
-                }).toList(),
+                    padding: const EdgeInsets.all(24),
+                    child: Text(AppLocalizations.of(context)!.noCatsFound,
+                        style: TextStyle(color: context.gov.ink2)),
+                  ),
+                ),
               );
             }
 
-            // Desktop Gov Table
-            return Container(
-              decoration: BoxDecoration(
-                color: context.gov.surface,
-                border: Border.all(color: context.gov.border),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Table(
-                  columnWidths: const {
-                    0: FlexColumnWidth(2.0),
-                    1: FlexColumnWidth(1.2),
-                    2: FlexColumnWidth(1.0),
-                    3: FlexColumnWidth(1.2),
-                    4: FlexColumnWidth(2.2),
-                  },
-                  children: [
-                    TableRow(
-                      decoration: BoxDecoration(
-                        color: context.gov.muted,
-                        border:
-                            Border(bottom: BorderSide(color: context.gov.borderStrong)),
-                      ),
-                      children: [
-                        _CatTableHeader(AppLocalizations.of(context)!.nameL),
-                        _CatTableHeader(AppLocalizations.of(context)!.codeL),
-                        _CatTableHeader(AppLocalizations.of(context)!.orderL),
-                        _CatTableHeader(AppLocalizations.of(context)!.stateH),
-                        _CatTableHeader(AppLocalizations.of(context)!.actionH),
-                      ],
-                    ),
-                    ..._cats.map((cat) {
-                      final isActive = cat['is_active'] == true;
-                      return TableRow(
-                        decoration: BoxDecoration(
-                          border: Border(
-                              bottom: BorderSide(color: context.gov.border)),
-                        ),
-                        children: [
-                          _CatTableCell(Text(cat['name'] ?? '',
-                              style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 13,
-                                  color: context.gov.ink))),
-                          _CatTableCell(Text(cat['code'] ?? '',
-                              style: govMonoStyle.copyWith(
-                                  fontSize: 12,
-                                  color: context.gov.ink2))),
-                          _CatTableCell(Text('${cat['sort_order'] ?? 0}',
-                              style: TextStyle(
-                                  fontSize: 13, color: context.gov.ink2))),
-                          _CatTableCell(
-                            Text(
-                              isActive ? AppLocalizations.of(context)!.activeT : AppLocalizations.of(context)!.inactiveT,
-                              style: TextStyle(
-                                color: isActive
-                                    ? context.gov.positive
-                                    : context.gov.ink2,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ),
-                          _CatTableCell(
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: [
-                                GovTableAction(
-                                  label: AppLocalizations.of(context)!.editB,
-                                  onPressed: () => _startEdit(cat),
-                                ),
-                                GovTableAction(
-                                  label: isActive
-                                      ? AppLocalizations.of(context)!.deactivateB
-                                      : AppLocalizations.of(context)!.activateB,
-                                  onPressed: () => _toggleActive(cat),
-                                ),
-                                GovTableAction(
-                                  label: AppLocalizations.of(context)!.deleteB,
-                                  danger: true,
-                                  onPressed: () => setState(() => _deleteTarget = cat),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      );
-                    }),
-                  ],
+            if (!isDesktop) {
+              return SliverList.builder(
+                itemCount: _cats.length,
+                itemBuilder: (context, i) => _catCard(_cats[i]),
+              );
+            }
+
+            return SliverMainAxisGroup(
+              slivers: [
+                SliverToBoxAdapter(child: _catTableHeaderBox()),
+                SliverList.builder(
+                  itemCount: _cats.length,
+                  itemBuilder: (context, i) =>
+                      _catTableRowBox(_cats[i], i == _cats.length - 1),
                 ),
-              ),
+              ],
             );
           },
         ),
 
+        // Edit + delete modals (in-flow widgets, as before).
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
         // Edit Modal Dialog mirroring Admin/Categories/Index.vue:84-115
         if (_editing != null)
           Dialog(
@@ -585,7 +459,185 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                   onPressed: _confirmDelete, child: Text(AppLocalizations.of(context)!.deleteB)),
             ],
           ),
-      ],
+            ],
+          ),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 40)),
+        ],
+      ),
+    );
+  }
+
+  static const Map<int, TableColumnWidth> _catColumnWidths = {
+    0: FlexColumnWidth(2.0),
+    1: FlexColumnWidth(1.2),
+    2: FlexColumnWidth(1.0),
+    3: FlexColumnWidth(1.2),
+    4: FlexColumnWidth(2.2),
+  };
+
+  Widget _catCard(Map<String, dynamic> cat) {
+    final isActive = cat['is_active'] == true;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: context.gov.surface,
+        border: Border.all(color: context.gov.border),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(cat['name'] ?? '',
+                  style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14,
+                      color: context.gov.ink)),
+              Text(
+                isActive ? AppLocalizations.of(context)!.activeT : AppLocalizations.of(context)!.inactiveT,
+                style: TextStyle(
+                  color: isActive ? context.gov.positive : context.gov.ink2,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text('${cat['code']} · order ${cat['sort_order']}',
+              style: govMonoStyle.copyWith(fontSize: 11, color: context.gov.ink2)),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                  child: GovButton.secondary(
+                      onPressed: () => _startEdit(cat),
+                      child: Text(AppLocalizations.of(context)!.editB))),
+              const SizedBox(width: 8),
+              Expanded(
+                  child: GovButton.secondary(
+                      onPressed: () => _toggleActive(cat),
+                      child: Text(isActive
+                          ? AppLocalizations.of(context)!.deactivateB
+                          : AppLocalizations.of(context)!.activateB))),
+              const SizedBox(width: 8),
+              GovButton.danger(
+                  onPressed: () => setState(() => _deleteTarget = cat),
+                  child: Text(AppLocalizations.of(context)!.deleteB)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _catTableHeaderBox() {
+    return Container(
+      decoration: BoxDecoration(
+        color: context.gov.surface,
+        border: Border(
+          top: BorderSide(color: context.gov.border),
+          left: BorderSide(color: context.gov.border),
+          right: BorderSide(color: context.gov.border),
+        ),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+      ),
+      child: ClipRRect(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+        child: Table(
+          columnWidths: _catColumnWidths,
+          children: [
+            TableRow(
+              decoration: BoxDecoration(
+                color: context.gov.muted,
+                border: Border(bottom: BorderSide(color: context.gov.borderStrong)),
+              ),
+              children: [
+                _CatTableHeader(AppLocalizations.of(context)!.nameL),
+                _CatTableHeader(AppLocalizations.of(context)!.codeL),
+                _CatTableHeader(AppLocalizations.of(context)!.orderL),
+                _CatTableHeader(AppLocalizations.of(context)!.stateH),
+                _CatTableHeader(AppLocalizations.of(context)!.actionH),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _catTableRowBox(Map<String, dynamic> cat, bool last) {
+    final isActive = cat['is_active'] == true;
+    return Container(
+      decoration: BoxDecoration(
+        color: context.gov.surface,
+        border: Border(
+          left: BorderSide(color: context.gov.border),
+          right: BorderSide(color: context.gov.border),
+          bottom: last ? BorderSide(color: context.gov.border) : BorderSide.none,
+        ),
+      ),
+      child: ClipRRect(
+        borderRadius:
+            last ? const BorderRadius.vertical(bottom: Radius.circular(8)) : BorderRadius.zero,
+        child: Table(
+          columnWidths: _catColumnWidths,
+          children: [
+            TableRow(
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: context.gov.border)),
+              ),
+              children: [
+                _CatTableCell(Text(cat['name'] ?? '',
+                    style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                        color: context.gov.ink))),
+                _CatTableCell(Text(cat['code'] ?? '',
+                    style: govMonoStyle.copyWith(fontSize: 12, color: context.gov.ink2))),
+                _CatTableCell(Text('${cat['sort_order'] ?? 0}',
+                    style: TextStyle(fontSize: 13, color: context.gov.ink2))),
+                _CatTableCell(
+                  Text(
+                    isActive ? AppLocalizations.of(context)!.activeT : AppLocalizations.of(context)!.inactiveT,
+                    style: TextStyle(
+                      color: isActive ? context.gov.positive : context.gov.ink2,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+                _CatTableCell(
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      GovTableAction(
+                        label: AppLocalizations.of(context)!.editB,
+                        onPressed: () => _startEdit(cat),
+                      ),
+                      GovTableAction(
+                        label: isActive
+                            ? AppLocalizations.of(context)!.deactivateB
+                            : AppLocalizations.of(context)!.activateB,
+                        onPressed: () => _toggleActive(cat),
+                      ),
+                      GovTableAction(
+                        label: AppLocalizations.of(context)!.deleteB,
+                        danger: true,
+                        onPressed: () => setState(() => _deleteTarget = cat),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
