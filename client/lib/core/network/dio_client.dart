@@ -93,6 +93,16 @@ class DioClient {
         handler.next(opts);
       },
       onResponse: (res, handler) async {
+        // validateStatus lets everything <500 through, so 401/419 arrive
+        // HERE, not in onError — the onError 401 handler below is only a
+        // backstop. An expired session (401) or dead CSRF/session (419)
+        // means the local session is over: clear it exactly like onError.
+        if (res.statusCode == 401 || res.statusCode == 419) {
+          await storage.deleteToken();
+          try {
+            await _cookieJar.deleteAll();
+          } catch (_) {}
+        }
         // Handle Inertia 409 (stale asset version) with one retry
         if (res.statusCode == 409 &&
             res.requestOptions.extra['inertiaRetried'] != true) {
@@ -122,6 +132,18 @@ class DioClient {
       retries: 2,
       retryDelays: const [Duration(seconds: 1), Duration(seconds: 2)],
       retryableExtraStatuses: const {502, 503, 504},
+      // Never replay non-idempotent requests: if a POST committed on the
+      // server before the connection dropped (or a proxy returned 502),
+      // an automatic retry creates a duplicate document / review / VPN
+      // device — the server honours no idempotency key. GET/HEAD/OPTIONS
+      // keep the default retry behaviour.
+      retryEvaluator: (e, attempt) async {
+        final method = e.requestOptions.method.toUpperCase();
+        if (method != 'GET' && method != 'HEAD' && method != 'OPTIONS') {
+          return false;
+        }
+        return defaultRetryEvaluator(e, attempt);
+      },
     ));
 
     if (kDebugMode) {

@@ -13,9 +13,14 @@ class DocumentPolicy
             // Old admins lose access the moment departments are reassigned.
             return $user->managesDepartment($document->department_id);
         }
-        // Submitter flow: owner can always view, plus department members
+        // Submitter flow: owner can always view. Department colleagues only
+        // see what DocumentController::index shows them: broadcasts to their
+        // department, plus submitted-flow documents (SUBMITTED / UNDER_REVIEW
+        // / REVIEWED). Drafts belong to the uploader alone.
         return $user->id === $document->uploader_id
-            || $user->department_id === $document->department_id;
+            || ($user->department_id === $document->department_id
+                && ($document->is_broadcast
+                    || in_array($document->status, ['SUBMITTED', 'UNDER_REVIEW', 'REVIEWED'], true)));
     }
 
     public function upload(User $user): bool
@@ -73,8 +78,11 @@ class DocumentPolicy
         if ($user->isAdmin()) {
             return $user->managesDepartment($document->department_id);
         }
+        // Same scoping as view(): no draft downloads by department colleagues.
         return $user->id === $document->uploader_id
-            || $user->department_id === $document->department_id;
+            || ($user->department_id === $document->department_id
+                && ($document->is_broadcast
+                    || in_array($document->status, ['SUBMITTED', 'UNDER_REVIEW', 'REVIEWED'], true)));
     }
 
     public function createVersion(User $user, Document $document): bool
@@ -116,7 +124,10 @@ class DocumentPolicy
         if ($user->isAdmin()) {
             return $user->managesDepartment($document->department_id);
         }
+        // Same scoping as view(): no draft history for department colleagues.
         return $user->id === $document->uploader_id
-            || $user->department_id === $document->department_id;
+            || ($user->department_id === $document->department_id
+                && ($document->is_broadcast
+                    || in_array($document->status, ['SUBMITTED', 'UNDER_REVIEW', 'REVIEWED'], true)));
     }
 }

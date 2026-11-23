@@ -9,10 +9,17 @@ class DocumentVersionPolicy
 {
     public function view(User $user, DocumentVersion $version): bool
     {
+        $document = $version->document;
         if ($user->isAdmin()) {
-            return true;
+            // Aligned with DocumentPolicy: admins only manage assigned departments.
+            return $user->managesDepartment($document->department_id);
         }
-        return $user->department_id === $version->document->department_id;
+        // Aligned with DocumentPolicy::view — owner, or department colleague
+        // for broadcasts / submitted-flow documents. Drafts stay owner-only.
+        return $user->id === $document->uploader_id
+            || ($user->department_id === $document->department_id
+                && ($document->is_broadcast
+                    || in_array($document->status, ['SUBMITTED', 'UNDER_REVIEW', 'REVIEWED'], true)));
     }
 
     public function download(User $user, DocumentVersion $version): bool
@@ -20,9 +27,6 @@ class DocumentVersionPolicy
         if ($version->security_status !== 'AVAILABLE') {
             return false;
         }
-        if ($user->isAdmin()) {
-            return true;
-        }
-        return $user->department_id === $version->document->department_id;
+        return $this->view($user, $version);
     }
 }

@@ -173,12 +173,34 @@ class DocumentRepository {
 
   Future<void> createVersion(String publicId, File pdfFile) async {
     final form = FormData.fromMap({'pdf_file': await MultipartFile.fromFile(pdfFile.path, filename: basename(pdfFile.path))});
-    await client.post('/documents/$publicId/version', data: form);
+    final res = await client.post('/documents/$publicId/version', data: form);
+    _throwIfFailed(res, 'Could not add a new version');
   }
 
-  Future<void> trash(String publicId) async => client.post('/documents/$publicId/trash');
-  Future<void> restore(String publicId) async => client.post('/documents/$publicId/restore');
-  Future<void> forceDelete(String publicId) async => client.dio.delete('/documents/$publicId/force');
+  Future<void> trash(String publicId) async =>
+      _throwIfFailed(await client.post('/documents/$publicId/trash'), 'Could not trash document');
+  Future<void> restore(String publicId) async =>
+      _throwIfFailed(await client.post('/documents/$publicId/restore'), 'Could not restore document');
+  Future<void> forceDelete(String publicId) async =>
+      _throwIfFailed(await client.dio.delete('/documents/$publicId/force'), 'Could not permanently delete document');
+
+  /// Same contract as submit(): Dio passes <500 through, so check the
+  /// status instead of discarding the response. >=400 throws with the
+  /// server's message; a redirect to /login means the session died.
+  /// (Other 3xx are these endpoints' normal redirect-on-success.)
+  static void _throwIfFailed(Response res, String fallback) {
+    final code = res.statusCode ?? 0;
+    if (code >= 300 && code < 400) {
+      final location = res.headers.value('location') ?? '';
+      if (location.contains('/login')) {
+        throw Exception('Session expired. Please log in again.');
+      }
+      return;
+    }
+    if (code >= 400) {
+      throw Exception(_actionErrorMessage(res, '$fallback (HTTP $code)'));
+    }
+  }
 
   Future<List<Map<String, dynamic>>> annotations(String publicId) async {
     final res = await client.get('/api/documents/$publicId/annotations');

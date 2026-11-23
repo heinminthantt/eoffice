@@ -15,6 +15,27 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Production must never deliver codes via the log drivers:
+        // password-reset and 2FA codes would sit in log files in plaintext,
+        // bypassing both factors for anyone with log access.
+        if ($this->app->environment('production')) {
+            $logDrivers = [];
+            if (config('mail.default') === 'log') {
+                $logDrivers[] = 'MAIL_MAILER=log';
+            }
+            if (config('sms.driver') === 'log') {
+                $logDrivers[] = 'SMS_DRIVER=log';
+            }
+            if ($logDrivers) {
+                throw new \RuntimeException(
+                    'Refusing to boot in production with log delivery drivers ('.
+                    implode(', ', $logDrivers).
+                    '): verification and reset codes would be written to log files in plaintext. '.
+                    'Configure a real mail/SMS driver.'
+                );
+            }
+        }
+
         Schema::defaultStringLength(191);
         URL::forceScheme('https');
 
